@@ -2,7 +2,6 @@ class_name Player
 extends Node3D
 ## Der Monarc: Bewegung, Ausweichen, Waffenkombos, Kernmodul, Reparatur.
 
-const MAX_HP := 100.0
 const MAX_STAMINA := 100.0
 const RADIUS := 0.6
 const DODGE_TIME := 0.32
@@ -14,7 +13,11 @@ const MODULE_RANGE := 6.0
 var game  # main.gd
 var weapon := "blades"
 var damage_mult := 1.0
-var hp := MAX_HP
+var max_hp := 100.0
+var mods: Array = []
+var combos: Array = []
+var hits := 0
+var hp := 100.0
 var stamina := MAX_STAMINA
 var meter := 0.0          # Klingen: 0..100, Hammer: 0..3 Patronen
 var overdrive := 0.0
@@ -85,7 +88,7 @@ func _physics_process(delta: float) -> void:
 	if state != "dodge":
 		stamina = min(MAX_STAMINA, stamina + 34.0 * delta)
 	var move := _move_input()
-	var speed_mult := 1.3 if overdrive > 0.0 else 1.0
+	var speed_mult := (1.3 if overdrive > 0.0 else 1.0) * (1.12 if "servo" in mods else 1.0)
 
 	# Am Touchscreen: Knopf halten führt die Kombo fort.
 	if Input.is_action_just_pressed("attack") or (game.use_touch and Input.is_action_pressed("attack")):
@@ -102,7 +105,7 @@ func _physics_process(delta: float) -> void:
 			if move != Vector3.ZERO:
 				facing = move.normalized()
 				position += move * Weapons.DEFS[weapon].move * speed_mult * delta
-			if Input.is_action_just_pressed("repair") and repairs > 0 and hp < MAX_HP:
+			if Input.is_action_just_pressed("repair") and repairs > 0 and hp < max_hp:
 				state = "repair"
 				timer = 1.1
 			elif queued != "":
@@ -137,7 +140,7 @@ func _physics_process(delta: float) -> void:
 			position += move * 2.2 * delta
 			if timer <= 0.0:
 				repairs -= 1
-				hp = min(MAX_HP, hp + 45.0)
+				hp = min(max_hp, hp + 45.0)
 				game.popup(position, "+45", Color("2f8f5b"))
 				state = "idle"
 		"hurt":
@@ -231,9 +234,15 @@ func _resolve_attack() -> void:
 	if attack.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
-	var hit: bool = game.boss.take_hit(position, facing, attack.range, attack.arc, dmg, attack.part, attack.stagger, weapon)
+	if not game.boss:
+		return
+	var part: float = attack.part
+	if "chainsaw" in combos and hits % 4 == 3:
+		part *= 2.0
+	var hit: bool = game.boss.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger, weapon)
 	if not hit:
 		return
+	hits += 1
 	if weapon == "blades":
 		if overdrive <= 0.0:
 			meter = min(100.0, meter + 7.0)
@@ -246,14 +255,16 @@ func _resolve_attack() -> void:
 		game.shake(0.2)
 
 func _fire_module() -> void:
-	module_cd = MODULE_COOLDOWN
+	module_cd = MODULE_COOLDOWN * (0.65 if "cell" in mods else 1.0)
 	game.ring(position, MODULE_RANGE, Kit.SHIELD)
-	game.boss.impulse(position, MODULE_RANGE)
+	if game.boss:
+		game.boss.impulse(position, MODULE_RANGE, 90.0 if "shockwave" in combos else 0.0)
 
-func damage(amount: float, from: Vector3) -> void:
+func damage(amount: float, from: Vector3, source := "") -> void:
 	if invuln > 0.0 or state == "dead" or game.over:
 		return
 	hp -= amount
+	GameLog.add("schaden", {"von": source, "wert": amount})
 	game.popup(position, "-%d" % amount, Kit.DANGER)
 	game.shake(0.3)
 	game.vibrate(80)
@@ -268,7 +279,7 @@ func damage(amount: float, from: Vector3) -> void:
 		state = "dead"
 		body.rotation.x = -PI / 2
 		body.position.y = 0.3
-		game.finish(false)
+		game.player_died()
 
 func _animate(_delta: float) -> void:
 	rotation.y = Kit.yaw(facing)

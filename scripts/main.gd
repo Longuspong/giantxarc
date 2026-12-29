@@ -1,11 +1,10 @@
 extends Node3D
-## Spielablauf: Lager (Waffe wählen, aufwerten) -> Jagd -> Beute.
+## Spielablauf: Zuhause (bauen, Auftrag) -> Welt erkunden -> jagen -> heim.
 
 const CAM_YAW := PI / 4.0
-const ARENA_RADIUS := 17.0
-const SAVE_PATH := "user://save.json"
-const UPGRADE_COST := 3
-const MAX_LEVEL := 5
+const SAVE_PATH := "user://save2.json"
+const GIANT_STAY := 45.0
+const RESPAWN := 90.0
 
 var player: Player
 var boss: Boss
@@ -22,25 +21,49 @@ var pylons: Array = []
 var world: Node3D
 var use_touch := false
 var using_pad := false
-var save := {"materials": {}, "levels": {"blades": 0, "hammer": 0}}
+var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "hammer": 0},
+	"owned": [], "slots": {"blades": [], "hammer": []}, "found": [], "weapon": "blades"}
+var room := {}          # aktueller Raum
+var room_id := ""       # Oberwelt-Schlüssel, im Nest ""
+var nest: Array = []
+var nest_spot := ""
+var nest_depth := -1
+var gates: Array = []   # {"pos", "dir", "to"}
+var gate_lock := 0.0
+var giant := {}         # Zustand des wandernden Giants
+var order_active := false
+var rng := RandomNumberGenerator.new()
+var fps_timer := 0.0
+var home_button: Button
 
 func _ready() -> void:
 	_setup_input()
 	_load_save()
+	rng.randomize()
+	GameLog.add("start", {"waffe": save.weapon})
 	use_touch = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().quit_on_go_back = false
 	_setup_stage()
 	ui = CanvasLayer.new()
 	add_child(ui)
-	show_camp()
+	home_button = Button.new()
+	home_button.text = "WERKBANK" if use_touch else "WERKBANK (F)"
+	home_button.custom_minimum_size = Vector2(240, 70)
+	home_button.add_theme_font_size_override("font_size", 22)
+	home_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	home_button.position += Vector2(-120, -150)
+	home_button.focus_mode = Control.FOCUS_NONE
+	home_button.pressed.connect(open_home, CONNECT_DEFERRED)
+	ui.add_child(home_button)
+	new_trip()
 
 # ---------------------------------------------------------------- Aufbau
 
 func _setup_input() -> void:
 	var keys := {
 		"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN],
-		"attack": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "module": [KEY_Q], "repair": [KEY_E], "camp": [KEY_ESCAPE],
+		"attack": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "module": [KEY_Q], "repair": [KEY_E], "camp": [KEY_ESCAPE], "use": [KEY_F],
 	}
 	var pad := {"attack": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_A, "module": JOY_BUTTON_RIGHT_SHOULDER, "repair": JOY_BUTTON_B, "camp": JOY_BUTTON_START}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0]}
@@ -81,50 +104,19 @@ func _setup_stage() -> void:
 	add_child(cam)
 	_move_camera(Vector3.ZERO)
 
-func _build_arena() -> void:
-	if world:
-		world.queue_free()
-	world = Node3D.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	pylons.clear()
-	Kit.cyl(world, ARENA_RADIUS + 0.8, 1.0, Kit.GROUND, Vector3(0, -0.5, 0), 32, 0.12)
-	for r in [5.0, 11.0, ARENA_RADIUS - 0.3]:
-		Kit.sector(world, r, r + 0.12, 360, Kit.GROUND_LINE, 64).position.y = 0.01
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	# Wrackteile am Rand
-	for i in 22:
-		var a := TAU * i / 22.0 + rng.randf() * 0.15
-		var s := Vector3(rng.randf_range(1, 3), rng.randf_range(0.6, 2.4), rng.randf_range(1, 2.5))
-		var b := Kit.box(world, s, [Kit.STEEL, Kit.FRAME, Color("b9ab93")][i % 3], Vector3(sin(a), 0, cos(a)) * (ARENA_RADIUS + 1.8) + Vector3(0, s.y * 0.3 - 0.6, 0), 0.05)
-		b.rotation = Vector3(rng.randf_range(-0.2, 0.2), a, rng.randf_range(-0.2, 0.2))
-	for i in 3:
-		var a := TAU * i / 3.0 + PI / 3.0
-		var n := Node3D.new()
-		n.position = Vector3(sin(a), 0, cos(a)) * 10.0
-		world.add_child(n)
-		Kit.cyl(n, 1.0, 2.6, Kit.FRAME, Vector3(0, 1.3, 0), 6, 0.06)
-		Kit.cyl(n, 1.04, 0.3, Kit.SHIELD, Vector3(0, 2.2, 0), 6, 0.0, true)
-		pylons.append(n)
+# ---------------------------------------------------------------- Ausflug und Räume
 
-# ---------------------------------------------------------------- Ablauf
-
-func start_hunt(weapon: String) -> void:
-	_clear_hunt()
-	_build_arena()
+## Start zuhause: Nest und Giant werden neu verteilt.
+func new_trip() -> void:
+	_clear_all()
+	nest = Rooms.build_nest(rng)
+	nest_spot = Rooms.NEST_SPOTS[rng.randi() % Rooms.NEST_SPOTS.size()]
+	giant = {"step": rng.randi() % Rooms.ROUTE.size(), "timer": GIANT_STAY, "hp": -1.0, "broken": [], "dead": 0.0}
+	GameLog.add("ausflug", {"nest": nest_spot, "giant": Rooms.ROUTE[giant.step]})
 	player = Player.new()
 	player.game = self
-	player.weapon = weapon
-	player.damage_mult = 1.0 + 0.08 * save.levels[weapon]
-	player.position = Vector3(5, 0, 5)
-	player.facing = Vector3(-1, 0, -1).normalized()
-	world.add_child(player)
-	boss = Boss.new()
-	boss.game = self
-	boss.position = Vector3(-4, 0, -4)
-	boss.rotation.y = PI / 4.0
-	world.add_child(boss)
+	_equip()
+	player.hp = player.max_hp
 	hud = Hud.new()
 	hud.game = self
 	ui.add_child(hud)
@@ -136,82 +128,397 @@ func start_hunt(weapon: String) -> void:
 		ui.add_child(touch)
 	cam.size = 15.0 if use_touch else 18.0
 	hunt_time = 0.0
-	hunt_id += 1
 	over = false
+	enter_room("home", -1, "")
 
-func _clear_hunt() -> void:
+func _clear_all() -> void:
 	over = true
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	if boss:
-		boss._clear_telegraphs()
-	for n in [menu, hud, touch]:
-		if n:
+	if player and is_instance_valid(player) and player.get_parent():
+		player.get_parent().remove_child(player)
+	for n in [menu, hud, touch, player, world]:
+		if n and is_instance_valid(n):
 			n.queue_free()
 	menu = null
 	hud = null
 	touch = null
 	player = null
 	boss = null
+	world = null
+	order_active = false
 
-func finish(won: bool) -> void:
-	over = true
-	var drops := {}
-	if boss:
-		for id in boss.parts:
-			if boss.broken(id):
-				drops[boss.parts[id].drop] = drops.get(boss.parts[id].drop, 0) + 1
-	if won:
-		drops["Alpha-Kern"] = 1
-		drops[Weapons.DEFS[player.weapon].material] = 2
-	# Gebrochene Teile zählen auch bei Niederlage.
-	for k in drops:
-		save.materials[k] = save.materials.get(k, 0) + drops[k]
-	_store_save()
-	var weapon := player.weapon
-	var finished := hunt_id
-	await get_tree().create_timer(1.4).timeout
-	if hunt_id != finished or not boss:
+## Raum wechseln. from_dir = Seite, durch die man hereinkommt ("" = Mitte).
+func enter_room(id: String, depth: int, from_dir: String) -> void:
+	_store_giant()
+	if player.get_parent():
+		player.get_parent().remove_child(player)
+	if world:
+		world.queue_free()
+	boss = null
+	room_id = id
+	nest_depth = depth
+	room = nest[depth] if depth >= 0 else Rooms.WORLD[id]
+	_build_room()
+	world.add_child(player)
+	player.position = Vector3.ZERO if from_dir == "" else _gate_pos(from_dir) * ((room.radius - 3.5) / room.radius)
+	if id == "home" and from_dir == "":
+		player.position = Vector3(1.5, 0, 1.5)
+	gate_lock = 0.6
+	_spawn_enemy()
+	GameLog.add("raum", {"id": id if depth < 0 else "nest%d" % (depth + 1)})
+
+func _gate_pos(dir: String) -> Vector3:
+	var d: Vector2i = Rooms.DIRS[dir]
+	return Vector3(d.x, 0, -d.y).rotated(Vector3.UP, CAM_YAW) * room.radius
+
+func _build_room() -> void:
+	world = Node3D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	pylons.clear()
+	gates.clear()
+	var r: float = room.radius
+	Kit.cyl(world, r + 0.8, 1.0, Color(room.ground), Vector3(0, -0.5, 0), 32, 0.12)
+	for k in [0.3, 0.65, 0.98]:
+		Kit.sector(world, r * k, r * k + 0.12, 360, Color(room.ground).darkened(0.12), 64).position.y = 0.01
+	var deco := RandomNumberGenerator.new()
+	deco.seed = hash(room.name)
+	for i in int(r * 1.3):
+		var a := TAU * i / int(r * 1.3) + deco.randf() * 0.15
+		var sz := Vector3(deco.randf_range(1, 3), deco.randf_range(0.6, 2.4), deco.randf_range(1, 2.5))
+		var rim := Vector3(sin(a), 0, cos(a)) * (r + 1.8)
+		var free := true
+		for dir in Rooms.DIRS:
+			if _has_exit(dir) and rim.distance_to(_gate_pos(dir)) < 4.5:
+				free = false
+		if free:
+			Kit.box(world, sz, [Kit.STEEL, Kit.FRAME, Color("b9ab93")][i % 3], rim + Vector3(0, sz.y * 0.3 - 0.6, 0), 0.05).rotation.y = a
+	for dir in Rooms.DIRS:
+		if _has_exit(dir):
+			_add_gate(dir, _gate_pos(dir) * ((r - 0.8) / r))
+	for i in room.pylons:
+		var a: float = TAU * i / room.pylons + PI / 3.0
+		var n := Node3D.new()
+		n.position = Vector3(sin(a), 0, cos(a)) * r * 0.55
+		world.add_child(n)
+		Kit.cyl(n, 1.0, 2.6, Kit.FRAME, Vector3(0, 1.3, 0), 6, 0.06)
+		Kit.cyl(n, 1.04, 0.3, Kit.SHIELD, Vector3(0, 2.2, 0), 6, 0.0, true)
+		pylons.append(n)
+	_add_landmark(room.landmark, Vector3(-1, 0, -1).normalized() * r * 0.72)
+	if nest_depth < 0 and room_id == nest_spot:
+		var p := Vector3(1, 0, -1).normalized() * r * 0.45
+		for k in 3:
+			Kit.cyl(world, 2.2 - k * 0.6, 0.7, Color("5d5468").darkened(k * 0.2), p + Vector3(0, 0.35 + k * 0.6, 0), 6, 0.07)
+		Kit.sector(world, 2.4, 2.9, 360, Color("7b61d1")).position += p
+		gates.append({"pos": p, "dir": "nest", "range": 3.0})
+	_add_tracks()
+
+func _has_exit(dir: String) -> bool:
+	if nest_depth >= 0:
+		return dir == room.back or dir == room.next
+	return Rooms.neighbor(room_id, dir) != ""
+
+func _add_gate(dir: String, pos: Vector3) -> void:
+	Kit.sector(world, 1.6, 2.1, 360, Kit.SHIELD).position += pos
+	var side := pos.normalized().cross(Vector3.UP)
+	for k in [-2.6, 2.6]:
+		Kit.box(world, Vector3(0.6, 3.0, 0.6), Kit.FRAME, pos + side * k + Vector3(0, 1.5, 0), 0.05)
+	gates.append({"pos": pos, "dir": dir, "range": 2.0})
+
+func _add_landmark(kind: String, p: Vector3) -> void:
+	match kind:
+		"house":
+			Kit.box(world, Vector3(4, 2.4, 3), Kit.CHROME, p + Vector3(0, 1.2, 0), 0.07)
+			Kit.box(world, Vector3(4.4, 0.6, 3.4), Kit.PLAYER, p + Vector3(0, 2.7, 0), 0.07)
+		"crane":
+			Kit.box(world, Vector3(0.8, 7, 0.8), Kit.F10, p + Vector3(0, 3.5, 0), 0.07)
+			Kit.box(world, Vector3(5, 0.6, 0.6), Kit.F10, p + Vector3(2, 6.8, 0), 0.07)
+		"mast":
+			Kit.cyl(world, 0.3, 8, Kit.CHROME, p + Vector3(0, 4, 0), 6, 0.07)
+			Kit.cyl(world, 1.2, 0.3, Kit.SHIELD, p + Vector3(0, 7.5, 0), 6, 0.05, true)
+		"tank":
+			Kit.cyl(world, 2.2, 3.5, Color("7fa8ad"), p + Vector3(0, 1.75, 0), 10, 0.07)
+		"rock":
+			for k in 3:
+				Kit.box(world, Vector3.ONE * (3.0 - k * 0.8), Color("8f6a58"), p + Vector3(k * 0.5, 1.0 + k * 1.6, 0), 0.07).rotation = Vector3(0.4 * k, k, 0.3)
+
+## Spuren zum Ausgang, hinter dem der Giant gerade ist (nur im Nachbarraum).
+func _add_tracks() -> void:
+	if nest_depth >= 0 or giant.dead > 0.0:
 		return
-	var lines := ["Zeit %02d:%02d" % [int(hunt_time) / 60, int(hunt_time) % 60]]
-	for k in drops:
-		lines.append("+%d  %s" % [drops[k], k])
-	if drops.is_empty():
-		lines.append("Keine Beute. Brich Teile ab!")
-	var box := _panel("JAGD ERFOLGREICH" if won else "MONARC AUSGEFALLEN", "\n".join(lines))
-	_button(box, "Nochmal jagen", start_hunt.bind(weapon))
-	_button(box, "Zurück ins Lager", show_camp)
+	for dir in Rooms.DIRS:
+		if Rooms.neighbor(room_id, dir) == Rooms.ROUTE[giant.step]:
+			var end := _gate_pos(dir)
+			for k in 4:
+				var mark := Kit.sector(world, 0.0, 0.45, 360, Color(Kit.ENEMY, 0.8), 6)
+				mark.position += end * (0.35 + k * 0.12) + end.normalized().cross(Vector3.UP) * (0.5 if k % 2 == 0 else -0.5)
 
-func show_camp() -> void:
-	_clear_hunt()
-	_build_arena()
+func _spawn_enemy() -> void:
+	var variant := ""
+	if nest_depth >= 0:
+		variant = "" if room.get("cleared", false) else room.enemy
+	elif giant.dead <= 0.0 and Rooms.ROUTE[giant.step] == room_id:
+		variant = "giant"
+	elif room_id in ["field", "basin"]:
+		variant = "mini"
+	if variant == "":
+		return
+	boss = Boss.new()
+	boss.game = self
+	boss.variant = variant
+	boss.position = Vector3(-4, 0, -4)
+	boss.rotation.y = PI / 4.0
+	boss.timer = 2.0
+	world.add_child(boss)
+	if variant == "giant":
+		for id in giant.broken:
+			boss._break(id, true)
+		if giant.hp > 0.0:
+			boss.hp = giant.hp
+	GameLog.add("gegner", {"art": variant})
+
+func _store_giant() -> void:
+	if boss and is_instance_valid(boss):
+		boss._clear_telegraphs()
+		if boss.variant == "giant" and boss.state != "dead":
+			giant.hp = boss.hp
+			giant.broken = boss.parts.keys().filter(func(id): return boss.broken(id))
+
+func _update_world(delta: float) -> void:
+	gate_lock = max(0.0, gate_lock - delta)
+	# Der Giant wandert auch, wenn sein Raum nicht gezeichnet wird.
+	if giant.dead > 0.0:
+		giant.dead -= delta
+		if giant.dead <= 0.0:
+			giant.hp = -1.0
+			giant.broken = []
+	elif not (boss and boss.variant == "giant"):
+		giant.timer -= delta
+		if giant.timer <= 0.0:
+			giant.timer = GIANT_STAY
+			giant.step = (giant.step + 1) % Rooms.ROUTE.size()
+	if gate_lock > 0.0:
+		return
+	for g in gates:
+		if Kit.flat(player.position - g.pos).length() < g.range:
+			_use_gate(g.dir)
+			return
+
+func _use_gate(dir: String) -> void:
+	var opposite := {"n": "s", "s": "n", "e": "w", "w": "e"}
+	if dir == "nest":
+		enter_room("", 0, nest[0].back)
+	elif nest_depth < 0:
+		enter_room(Rooms.neighbor(room_id, dir), -1, opposite[dir])
+	elif dir == room.next:
+		enter_room("", nest_depth + 1, nest[nest_depth + 1].back)
+	elif nest_depth == 0:
+		enter_room(nest_spot, -1, "")
+	else:
+		enter_room("", nest_depth - 1, nest[nest_depth - 1].next)
+
+func home_direction() -> Vector2:
+	var id := nest_spot if nest_depth >= 0 else room_id
+	return Vector2(Rooms.WORLD.home.pos - Rooms.WORLD[id].pos)
+
+# ---------------------------------------------------------------- Beute und Ereignisse
+
+func part_factor(weapon: String, kind: String) -> float:
+	var f: float = Items.AFFINITY[weapon][kind]
+	if kind == "sever" and "saw" in player.mods:
+		f += 0.4
+	if kind == "break" and "ram" in player.mods:
+		f += 0.4
+	return f
+
+func gain(item: String, count: int) -> void:
+	save.materials[item] = save.materials.get(item, 0) + count
+	popup(player.position, "+%d %s" % [count, item], Kit.CHROME)
+	_store_save()
+
+## Deterministisch: genau das gebrochene Teil, sofort und sicher.
+func part_broken(b: Boss, id: String) -> void:
+	GameLog.add("teil", {"teil": id, "gegner": b.variant, "waffe": player.weapon, "zeit": int(hunt_time)})
+	gain(b.parts[id].drop, 1)
+
+func enemy_died(b: Boss) -> void:
+	GameLog.add("sieg", {"gegner": b.variant, "waffe": player.weapon, "leben": int(player.hp)})
+	if b.variant == "mini":
+		gain("Schrott", 2)
+		save.credits += 5
+	else:
+		gain("Schrott", 5)
+		gain("Alpha-Kern", 1)
+		save.credits += 20
+		if order_active:
+			order_active = false
+			save.credits += 60
+			popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +60", Kit.F10)
+			GameLog.add("auftrag_erfuellt", {"zeit": int(hunt_time)})
+	if b.variant == "giant":
+		giant.dead = RESPAWN
+	if nest_depth >= 0:
+		room["cleared"] = true
+	_store_save()
+
+func player_died() -> void:
+	GameLog.add("tod", {"raum": room.name, "gegner": boss.variant if boss else ""})
+	over = true
+	var trip := player
+	await get_tree().create_timer(1.4).timeout
+	if player != trip or not is_instance_valid(trip):
+		return
+	var box := _panel("MONARC AUSGEFALLEN", "Gebrochene Teile bleiben dir. Zurück nach Hause.")
+	_button(box, "Weiter", new_trip)
+
+# ---------------------------------------------------------------- Zuhause
+
+func _equip() -> void:
+	player.weapon = save.weapon
+	player.mods = save.slots[save.weapon]
+	player.combos = _active_combos(player.mods)
+	player.damage_mult = (1.0 + 0.08 * save.levels[save.weapon]) * (1.15 if "spike" in player.mods else 1.0)
+	player.max_hp = 130.0 if "armor" in save.owned else 100.0
+
+func _active_combos(mods: Array) -> Array:
+	return Items.COMBOS.keys().filter(func(c): return Items.COMBOS[c].needs.all(func(m): return m in mods))
+
+## Nach Umbauten die Spielfigur neu aufbauen (Waffe kann wechseln).
+func _refit() -> void:
+	for c in _active_combos(save.slots[save.weapon]):
+		if not c in save.found:
+			save.found.append(c)
+			GameLog.add("kombi_entdeckt", {"id": c})
+	_store_save()
+	var pos := player.position
+	player.get_parent().remove_child(player)
+	player.queue_free()
+	player = Player.new()
+	player.game = self
+	_equip()
+	player.hp = player.max_hp
+	player.position = pos
+	world.add_child(player)
+
+func open_home() -> void:
+	if room_id != "home":
+		return
+	over = true
+	if touch:
+		touch.release_all()
+		touch.visible = false
 	var stock := []
 	for k in save.materials:
-		stock.append("%s ×%d" % [k, save.materials[k]])
-	var box := _panel("xARC JAGD", "Ziel: RAMMBOCK, ein verwilderter Alpha-ARC.\nLager: " + (", ".join(stock) if stock else "leer"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	box.add_child(row)
-	for id in Weapons.DEFS:
-		var def: Dictionary = Weapons.DEFS[id]
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 10)
-		row.add_child(col)
-		var level: int = save.levels[id]
-		_label(col, "%s  +%d" % [def.name, level], 28)
-		var d := _label(col, def.desc, 16)
-		d.custom_minimum_size = Vector2(380, 90)
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_button(col, "Jagen", start_hunt.bind(id))
-		var have: int = save.materials.get(def.material, 0)
-		var up := _button(col, "Aufwerten: %d/%d %s" % [have, UPGRADE_COST, def.material] if level < MAX_LEVEL else "Maximal", _upgrade.bind(id))
-		up.disabled = level >= MAX_LEVEL or have < UPGRADE_COST
+		if save.materials[k] > 0:
+			stock.append("%s ×%d" % [k, save.materials[k]])
+	var box := _panel("WERKBANK", "Credits %d · %s" % [save.credits, ", ".join(stock) if stock else "noch keine Teile"])
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	box.add_child(cols)
+	var left := VBoxContainer.new()
+	var right := VBoxContainer.new()
+	cols.add_child(left)
+	cols.add_child(right)
+	var w: String = save.weapon
+	var level: int = save.levels[w]
+	_label(left, "%s +%d · Module %d/%d" % [Weapons.DEFS[w].name, level, save.slots[w].size(), Items.SLOTS], 22)
+	_button(left, "Waffe wechseln", _swap_weapon)
+	var up := _button(left, "Aufwerten (%d Schrott)" % Items.upgrade_cost(level).Schrott if level < Items.UPGRADE_MAX else "Maximal", _upgrade)
+	up.disabled = level >= Items.UPGRADE_MAX or not _can_pay(Items.upgrade_cost(level))
+	_button(left, "Auftrag läuft" if order_active else "Auftrag annehmen (+60)", _accept_order).disabled = order_active
+	_button(left, "Log kopieren", _copy_log)
+	var names := Items.COMBOS.keys().map(func(c): return "%s: %s" % [Items.COMBOS[c].name, Items.COMBOS[c].desc] if c in save.found else "???")
+	var codex := _label(left, "Logbuch\n" + "\n".join(names), 15)
+	codex.custom_minimum_size.x = 320
+	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(560, 430)
+	right.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for id in Items.RECIPES:
+		var r: Dictionary = Items.RECIPES[id]
+		var owned: bool = id in save.owned
+		var cost := ", ".join(r.cost.keys().map(func(k): return "%d %s" % [r.cost[k], k]))
+		_label(list, "%s · %s\n%s" % [r.name, r.desc, "gebaut" if owned else cost], 15)
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		if not owned:
+			_button(row, "Bauen", _craft.bind(id), 160).disabled = not _can_pay(r.cost)
+			continue
+		if r.type == "module":
+			var on: bool = id in save.slots[w]
+			_button(row, "Ausbauen" if on else "Einbauen", _toggle.bind(id), 160).disabled = not on and save.slots[w].size() >= Items.SLOTS
+		_button(row, "Zerlegen (%d)" % Items.DISMANTLE_COST, _dismantle.bind(id), 200).disabled = save.credits < Items.DISMANTLE_COST
+	_button(box, "Schließen", close_home)
 
-func _upgrade(id: String) -> void:
-	save.materials[Weapons.DEFS[id].material] -= UPGRADE_COST
-	save.levels[id] += 1
-	_store_save()
-	show_camp()
+func close_home() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+	if touch:
+		touch.visible = true
+	over = false
+
+func _can_pay(cost: Dictionary) -> bool:
+	return cost.keys().all(func(k): return save.materials.get(k, 0) >= cost[k])
+
+func _pay(cost: Dictionary, sign_: int) -> void:
+	for k in cost:
+		save.materials[k] = save.materials.get(k, 0) - cost[k] * sign_
+
+func _craft(id: String) -> void:
+	_pay(Items.RECIPES[id].cost, 1)
+	save.owned.append(id)
+	GameLog.add("gebaut", {"id": id})
+	_refit()
+	open_home()
+
+func _dismantle(id: String) -> void:
+	_pay(Items.RECIPES[id].cost, -1)
+	save.credits -= Items.DISMANTLE_COST
+	save.owned.erase(id)
+	for w in save.slots:
+		save.slots[w].erase(id)
+	GameLog.add("zerlegt", {"id": id})
+	_refit()
+	open_home()
+
+func _toggle(id: String) -> void:
+	var slot: Array = save.slots[save.weapon]
+	if id in slot:
+		slot.erase(id)
+	else:
+		slot.append(id)
+	GameLog.add("module", {"waffe": save.weapon, "aktiv": slot})
+	_refit()
+	open_home()
+
+func _swap_weapon() -> void:
+	save.weapon = "hammer" if save.weapon == "blades" else "blades"
+	GameLog.add("waffe", {"waffe": save.weapon})
+	_refit()
+	open_home()
+
+func _upgrade() -> void:
+	_pay(Items.upgrade_cost(save.levels[save.weapon]), 1)
+	save.levels[save.weapon] += 1
+	GameLog.add("aufgewertet", {"waffe": save.weapon, "stufe": save.levels[save.weapon]})
+	_refit()
+	open_home()
+
+func _accept_order() -> void:
+	order_active = true
+	hunt_time = 0.0
+	GameLog.add("auftrag")
+	open_home()
+
+func _copy_log() -> void:
+	DisplayServer.clipboard_set(GameLog.export_text())
+	popup(player.position, "Log kopiert", Kit.F10)
+	close_home()
 
 func _panel(title: String, text: String) -> VBoxContainer:
 	if menu:
@@ -219,18 +526,19 @@ func _panel(title: String, text: String) -> VBoxContainer:
 	menu = CenterContainer.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(menu)
+	ui.move_child(menu, -1)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("fdf8ef")
 	style.border_color = Kit.INK
 	style.set_border_width_all(3)
-	style.set_content_margin_all(28)
+	style.set_content_margin_all(20)
 	panel.add_theme_stylebox_override("panel", style)
 	menu.add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
-	_label(box, title, 40)
+	_label(box, title, 30)
 	_label(box, text, 18)
 	return box
 
@@ -242,11 +550,12 @@ func _label(parent: Node, text: String, size_px: int) -> Label:
 	parent.add_child(l)
 	return l
 
-func _button(parent: Node, text: String, action: Callable) -> Button:
+func _button(parent: Node, text: String, action: Callable, width := 320) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(320, 72 if use_touch else 52)
-	b.add_theme_font_size_override("font_size", 24)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS  # Liste bleibt wischbar
+	b.custom_minimum_size = Vector2(width, 56 if use_touch else 46)
+	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(action, CONNECT_DEFERRED)
 	parent.add_child(b)
 	if not use_touch and parent.get_viewport().gui_get_focus_owner() == null:
@@ -258,10 +567,14 @@ func _load_save() -> void:
 		return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 	if data is Dictionary:
-		for k in data.get("materials", {}):
-			save.materials[k] = int(data.materials[k])
-		for k in data.get("levels", {}):
-			save.levels[k] = int(data.levels[k])
+		for k in save:
+			if data.has(k):
+				save[k] = data[k]
+		for k in save.materials:
+			save.materials[k] = int(save.materials[k])
+		for k in save.levels:
+			save.levels[k] = int(save.levels[k])
+		save.credits = int(save.credits)
 
 func _store_save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -279,7 +592,8 @@ func pause() -> void:
 	get_tree().paused = true
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
-	_button(box, "Zurück ins Lager", show_camp)
+	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
+	_button(box, "Heimkehren", new_trip)
 
 func resume() -> void:
 	if menu:
@@ -296,8 +610,8 @@ func _notification(what: int) -> void:
 			resume()
 		elif not over:
 			pause()
-		elif boss:
-			show_camp()
+		elif menu and room_id == "home" and player.state != "dead":
+			close_home()
 		else:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
@@ -322,23 +636,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.action_press(action)
 			else:
 				Input.action_release(action)
-	if event.is_action_pressed("camp") and boss:
-		if get_tree().paused:
-			resume()
-		elif over:
-			show_camp()
-		else:
-			pause()
+	if event.is_action_pressed("camp"):
+		_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	if event.is_action_pressed("use") and not over:
+		open_home()
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not over:
 		hunt_time += delta
+		_update_world(delta)
+		fps_timer += delta
+		if fps_timer > 30.0:
+			fps_timer = 0.0
+			GameLog.add("fps", {"fps": Engine.get_frames_per_second(), "raum": room.name})
+	if home_button:
+		home_button.visible = room_id == "home" and not over
 	shake_amount = max(0.0, shake_amount - delta * 1.8)
 	var focus := Vector3.ZERO
-	if player and boss:
-		focus = player.position.lerp(boss.position, 0.45 if use_touch else 0.35)
+	if player:
+		focus = player.position
+		if boss and is_instance_valid(boss) and boss.position.distance_to(player.position) < 16.0:
+			focus = player.position.lerp(boss.position, 0.45 if use_touch else 0.35)
 	_move_camera(focus)
 
 func _move_camera(focus: Vector3) -> void:
@@ -349,6 +669,8 @@ func _move_camera(focus: Vector3) -> void:
 ## Maus: Richtung zum Zeiger. Touch/Pad: automatisch auf den nahen Boss.
 func aim_direction(p: Player) -> Vector3:
 	if use_touch or using_pad:
+		if not boss:
+			return Vector3.ZERO
 		var to := Kit.flat(boss.position - p.position)
 		return to.normalized() if to.length() < 7.5 else Vector3.ZERO
 	var mouse := get_viewport().get_mouse_position()
@@ -356,10 +678,10 @@ func aim_direction(p: Player) -> Vector3:
 	return Vector3.ZERO if hit == null else Kit.flat(hit - p.position).normalized()
 
 func inside(pos: Vector3, radius: float) -> bool:
-	return Kit.flat(pos).length() <= ARENA_RADIUS - radius
+	return Kit.flat(pos).length() <= room.radius - radius
 
 func confine(pos: Vector3, radius: float) -> Vector3:
-	var f := Kit.flat(pos).limit_length(ARENA_RADIUS - radius)
+	var f := Kit.flat(pos).limit_length(room.radius - radius)
 	for n in pylons:
 		var off: Vector3 = f - n.position
 		if off.length() < 1.0 + radius:

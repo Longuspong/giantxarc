@@ -1,8 +1,8 @@
-# xARC Jagd (Prototyp)
+# Giantxarc (Prototyp)
 
 Jagd-Actionspiel im xARC-Setting ([SOFI](https://github.com/Longuspong/SOFI)), vom Ablauf her an das frühere Dauntless angelehnt. Android-App im Querformat, Godot 4.4, Iso-Ansicht.
 
-Du spielst den Monarc und jagst **Rammbock**, einen verwilderten Alpha-ARC.
+Söldner-Jagden auf wilde ARCs.
 
 ## Steuerung (Android)
 
@@ -30,15 +30,17 @@ godot --headless --export-release Android build/xarc-jagd.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Was drin ist
+## Prototyp 2
 
-- **Kreislauf:** Lager → Jagd → Beute → Waffe aufwerten (+8 % Schaden je Stufe, gespeichert).
-- **Trennklingen (schnell):** 4er-Kombo, lädt Überladung. Schwer ist der Kreuzschnitt, bei voller Leiste stattdessen 8 s Überladen.
-- **Stanzhammer (hart):** 3er-Kombo, der dritte Schlag lädt eine Druckpatrone. Schwer halten lädt 3 Stufen; ab Stufe 2 verstärkt eine Patrone den Schlag um 50 %.
-- **Brechbare Teile:** Rammschild, beide Schultern, Schwanzsäge. Gebrochen werden sie zu Schwachstellen (1,5× Schaden) und geben Material. Ohne Säge kein Schwanzfeger.
-- **Betäubung:** volle blaue Leiste wirft den Boss um.
-- **Angriffe mit roter Ansage:** Stampfer, Biss, Schwanzfeger, Sturmangriff, Strahl, Mörser. Unter 40 % Leben: Overclock.
-- **Tech-Kniffe:** Sturmangriff in einen Pylon lenken (lange betäubt). Rebond-Impuls während einer Ansage unterbricht den Angriff.
+Design und offene Punkte: [docs/design.md](docs/design.md).
+
+- **Welt:** Zuhause und 4 Räume, verbunden durch Tore. Nur ein Kompass (blauer Zeiger = Zuhause). Der Rammbock wandert; orange Spuren zeigen in den Nachbarraum, in dem er ist.
+- **Nest:** taucht an einem von drei Plätzen auf, 3 Räume, am Ende der Alpha.
+- **Teile:** ◆ brechen (Hammer besser), ✂ abtrennen (Klingen besser). Du bekommst genau das Teil.
+- **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch.
+- **Spiel-Log:** Werkbank oder Pause → *Log kopieren*.
+
+Am PC öffnet **F** die Werkbank.
 
 ## Tunen und testen
 

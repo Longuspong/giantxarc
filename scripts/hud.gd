@@ -31,27 +31,33 @@ func _draw() -> void:
 		return
 	var p: Player = game.player
 	var b: Boss = game.boss
+	var mg: Vector3 = game.touch.margins() if game.touch else Vector3.ZERO
 	var w := size.x
 	var h := size.y
 
-	var mg: Vector3 = game.touch.margins() if game.touch else Vector3.ZERO
 	var bw: float = min(440.0 if game.touch else 640.0, w * 0.45)
 	var bx := (w - bw) * 0.5
 	if game.touch:
 		# Zwischen Monarc-Tafel links und Pause-Knopf rechts.
 		bx = clamp(bx, 372.0 + mg.x, w - mg.y - 362.0 - bw)
-	_plate(Rect2(bx - 14, 10, bw + 28, 78))
-	_text(Vector2(bx + bw * 0.5, 34), "RAMMBOCK · Alpha-ARC" + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
-	_bar(Rect2(bx, 44, bw, 20), b.hp / Boss.MAX_HP, Kit.ENEMY)
-	_bar(Rect2(bx, 70, bw, 8), b.stagger / Boss.STAGGER_MAX, Kit.SHIELD)
-
 	var right := w - mg.y
-	_plate(Rect2(right - 262, 10, 250, 128))
-	var y := 36.0
-	for id in b.parts:
-		var part: Dictionary = b.parts[id]
-		_text(Vector2(right - 250, y), ("✔ " if b.broken(id) else "◆ ") + part.name, 18, Color("8a5f00") if b.broken(id) else Kit.INK)
-		y += 30.0
+	_text(Vector2(bx + bw * 0.5, h - 40), game.room.name, 20, Kit.INK, true)
+	if b:
+		_plate(Rect2(bx - 14, 10, bw + 28, 78))
+		_text(Vector2(bx + bw * 0.5, 34), b.VARIANTS[b.variant].name + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
+		_bar(Rect2(bx, 44, bw, 20), b.hp / b.max_hp, Kit.ENEMY)
+		_bar(Rect2(bx, 70, bw, 8), b.stagger / Boss.STAGGER_MAX, Kit.SHIELD)
+	if b and b.variant != "mini":
+		_plate(Rect2(right - 262, 10, 250, 10 + 30 * b.parts.size()))
+		var y := 36.0
+		for id in b.parts:
+			var part: Dictionary = b.parts[id]
+			var mark := "✔ " if b.broken(id) else ("✂ " if part.kind == "sever" else "◆ ")
+			_text(Vector2(right - 250, y), mark + part.name, 18, Color("8a5f00") if b.broken(id) else Kit.INK)
+			y += 30.0
+	_compass(Vector2(right - 62, 222))
+	if game.order_active:
+		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: Erlege einen Rammbock", 16, Kit.INK, true)
 
 	var t := int(game.hunt_time)
 	var top := h - 168.0
@@ -64,7 +70,7 @@ func _draw() -> void:
 		_text(Vector2(20, 34), "%02d:%02d" % [t / 60, t % 60], 26)
 	_plate(Rect2(12, top, 340, 108 if game.touch else 156))
 	_text(Vector2(24, top + 26), "MONARC · " + Weapons.DEFS[p.weapon].name, 18)
-	_bar(Rect2(24, top + 36, 316, 20), p.hp / Player.MAX_HP, Kit.PLAYER)
+	_bar(Rect2(24, top + 36, 316, 20), p.hp / p.max_hp, Kit.PLAYER)
 	_bar(Rect2(24, top + 62, 316, 10), p.stamina / Player.MAX_STAMINA, Color("e0a100"))
 	_text(Vector2(24, top + 94), Weapons.DEFS[p.weapon].meter_name, 14, Color("5a6480"))
 	if p.weapon == "blades":
@@ -81,3 +87,17 @@ func _draw() -> void:
 	var help := "WASD laufen · Maus zielen · LMB leicht · RMB schwer · LEERTASTE ausweichen · ESC Pause"
 	var help_w := ThemeDB.fallback_font.get_string_size(help, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	_text(Vector2(w - 16 - help_w, h - 16), help, 14)
+
+
+## Kompass: Norden ist oben; der blaue Zeiger weist nach Hause.
+func _compass(c: Vector2) -> void:
+	draw_set_transform(Vector2.ZERO)
+	draw_circle(c, 44, Color(1.0, 0.988, 0.961, 0.88))
+	draw_arc(c, 44, 0, TAU, 9, Kit.INK, 2.0)
+	_text(c + Vector2(0, -24), "N", 16, Kit.DANGER, true)
+	var to: Vector2 = game.home_direction()
+	if to == Vector2.ZERO:
+		return
+	var d := Vector2(to.x, -to.y).normalized()
+	var side := d.orthogonal()
+	draw_colored_polygon(PackedVector2Array([c + d * 32, c + side * 9, c - side * 9]), Kit.PLAYER)
