@@ -27,6 +27,10 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - **Brechen und Abtrennen** sind zwei Spezialisierungen [FEST]. Jede Waffe kann beides:
   Die harte Waffe bricht gut (Panzer, Hörner) und trennt schlechter ab; die schnelle umgekehrt.
   Teile sind gegen die falsche Waffe deutlich zäher [FEST]; ein passendes Modul gleicht einen Teil davon aus.
+- **Offene Stellen** [FEST]: Wo ein Teil gebrochen oder abgetrennt ist, machen Treffer 50 % mehr Schaden.
+- Der Hammer macht mehr Schaden als die Klingen, weil diese viel beweglicher sind [FEST].
+- **Spielfigur:** Monarc in Weiß und Blau mit Visierband, geschwungenen Helmplatten, Antennen und Söldnerschal;
+  klar lesbare Silhouette auch in Spielgröße.
 
 ## Welt
 - **Semi-offen** [FEST]: größere Räume, durch Gänge verbunden; nur der aktuelle Raum wird gerendert.
@@ -49,7 +53,7 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - Zuhause, 1 Welt mit 7 Räumen, Kompass, 1 Nest-Typ, Kleinvieh ✔
 - Heimischer Giant (Rammbock) normal und als Alpha im Nest ✔
 - Zweiter Giant als **Gast**: eigene Route, kein Nest, vor allem Teile zum Abtrennen
-- 2 Waffen ✔; Teile sind gegen die falsche Waffe zäh ✔. Die Waffen selbst bleiben, wie sie sind.
+- 2 Waffen ✔; Teile sind gegen die falsche Waffe zäh ✔. Das Gefühl der Waffen bleibt.
 - 1 Rüstung je Giant, 2 Gadgets, 2 Consumables, erster sichtbarer Ausbau des Zuhauses
 - Crafting mit Modulplätzen, versteckte Kombinationen, Logbuch
 - 3 Aufträge mit Etappen und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher, Ton, kurzer Einstieg

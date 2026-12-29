@@ -140,6 +140,50 @@ class Batch:
 		normals.append_array([normal, normal, normal])
 		colors.append_array([color, color, color])
 
+	## Vieleck mit gleicher Fläche nach außen, egal wie herum die Punkte laufen.
+	func _face(points: Array, inside: Vector3, color: Color) -> void:
+		var normal: Vector3 = (points[2] - points[0]).cross(points[1] - points[0]).normalized()
+		if normal.dot(points[0] - inside) < 0.0:
+			normal = -normal
+		for i in range(1, points.size() - 1):
+			tri(points[0], points[i], points[i + 1], normal, color)
+
+	## Kantiger Stumpf: Grundfläche (x, z) unten und oben verschieden, oben verschiebbar.
+	func frustum(bottom: Vector2, top: Vector2, height: float, color: Color, xf: Transform3D, shift := Vector2.ZERO) -> void:
+		var low := []
+		var high := []
+		for c in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+			low.append(xf * Vector3(c.x * bottom.x, -height * 0.5, c.y * bottom.y))
+			high.append(xf * Vector3(c.x * top.x + shift.x, height * 0.5, c.y * top.y + shift.y))
+		var mid := xf * Vector3(shift.x * 0.5, 0, shift.y * 0.5)
+		_face(low, mid, color)
+		_face(high, mid, color)
+		for i in 4:
+			var k := (i + 1) % 4
+			_face([low[i], low[k], high[k], high[i]], mid, color)
+
+	## Umriss in der Seitenansicht (x = nach vorn, y = nach oben), in die Dicke gezogen.
+	func prism(shape: PackedVector2Array, thick: float, color: Color, xf: Transform3D) -> void:
+		if Geometry2D.is_polygon_clockwise(shape):
+			shape = shape.duplicate()
+			shape.reverse()
+		var h := thick * 0.5
+		var cap := Geometry2D.triangulate_polygon(shape)
+		for side in [-1.0, 1.0]:
+			for i in range(0, cap.size(), 3):
+				var t := []
+				for k in 3:
+					t.append(xf * Vector3(h * side, shape[cap[i + k]].y, shape[cap[i + k]].x))
+				tri(t[0], t[1], t[2], (xf.basis * Vector3(side, 0, 0)).normalized(), color)
+		for i in shape.size():
+			var a := shape[i]
+			var b := shape[(i + 1) % shape.size()]
+			var n := (b - a).orthogonal().normalized()
+			var normal := (xf.basis * Vector3(0, n.y, n.x)).normalized()
+			var q := [xf * Vector3(-h, a.y, a.x), xf * Vector3(h, a.y, a.x), xf * Vector3(h, b.y, b.x), xf * Vector3(-h, b.y, b.x)]
+			tri(q[0], q[1], q[2], normal, color)
+			tri(q[0], q[2], q[3], normal, color)
+
 	func commit(parent: Node3D, material: Material) -> MeshInstance3D:
 		if verts.is_empty():
 			return null

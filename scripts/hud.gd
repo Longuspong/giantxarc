@@ -57,7 +57,7 @@ func _draw() -> void:
 		for id in b.parts:
 			var part: Dictionary = b.parts[id]
 			var mark := "✔ " if b.broken(id) else ("✂ " if part.kind == "sever" else "◆ ")
-			_text(Vector2(right - 250, y), mark + part.name, 18, Color("8a5f00") if b.broken(id) else Kit.INK)
+			_text(Vector2(right - 250, y), mark + part.name + ("  +%d %%" % roundi((Boss.OPEN_BONUS - 1.0) * 100) if b.broken(id) else ""), 18, Color("8a5f00") if b.broken(id) else Kit.INK)
 			y += 30.0
 	_compass(Vector2(right - 62, 222))
 	_title(Vector2(w * 0.5, h * 0.3))

@@ -113,6 +113,8 @@ func _fight() -> void:
 			Input.action_release("heavy")
 		await physics_frame
 		frames += 1
+		if shots != "" and target is Boss and target.open_hits == 6:
+			await _shot("offene_stelle")
 		if frames == 500 and target is Boss:
 			await _shot("kampf")
 	_release()
@@ -295,6 +297,7 @@ func _part_basis(w: World) -> void:
 	await _shot("auftrag")
 	Input.action_press("heavy")
 	await _frames(130)
+	await _shot("geladen")
 	_check("Hammer voll geladen", game.player.charge_level() == 3 and game.player.charge_label.visible)
 	Input.action_release("heavy")
 	await _fight()
@@ -325,6 +328,26 @@ func _part_basis(w: World) -> void:
 	var tail := [_hits_to_break("blades", "tail", Vector3(0, 0, -5)), _hits_to_break("hammer", "tail", Vector3(0, 0, -5))]
 	print("  Treffer Rammschild Klingen/Hammer %s, Schwanzsäge %s" % [ram, tail])
 	_check("Hammer bricht, Klingen trennen", ram[0] > ram[1] * 4 and ram[0] < 500 and tail[1] > tail[0] * 4 and tail[1] < 500)
+
+	# Offene Stelle: mehr Schaden, auch wenn daneben noch ein heiles Teil in Reichweite ist.
+	var target := Boss.new()
+	target.game = game
+	target.room = game.room
+	target.alpha = true
+	w.add_child(target)
+	target.set_physics_process(false)
+	var strike := func(from: Vector3) -> float:
+		var before: float = target.hp
+		target.take_hit(from, -from.normalized(), 3.0, 120.0, 100.0, 0.01, 0.0)
+		return before - target.hp
+	var intact: float = strike.call(Vector3(0, 0, 4.6))
+	target._break("head", true)
+	var spike_hp: float = target.parts.spike.hp
+	var opened: float = strike.call(Vector3(0, 0, 4.6))
+	_check("Offene Stelle: +50 %% (%d statt %d)" % [opened, intact], is_equal_approx(opened, intact * 1.5))
+	_check("Dorn dahinter bekommt trotzdem Schaden", target.parts.spike.hp < spike_hp)
+	_check("Heile Seite ohne Bonus", is_equal_approx(strike.call(Vector3(4.6, 0, 0.3)), intact))
+	target.queue_free()
 
 	# Auftrag mit Etappen: falsche Ereignisse zählen nicht, die Reihenfolge gilt.
 	Orders.DEFS["test"] = {"name": "Test", "credits": 5, "steps": [

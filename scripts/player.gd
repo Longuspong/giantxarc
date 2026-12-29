@@ -34,13 +34,12 @@ var combo_window := 0.0
 var charge := 0.0
 var shown_level := 0
 var charge_label: Label3D
-var hammer_head: MeshInstance3D
 var queued := ""
 var dodge_dir := Vector3.ZERO
 var knock := Vector3.ZERO
 
-var body: Node3D
-var arms: Node3D
+var body: Monarc
+var ghosts := 0
 var charge_ring: Node3D
 
 func _ready() -> void:
@@ -54,28 +53,12 @@ func _ready() -> void:
 	marker.pixel_size = 0.009
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	marker.no_depth_test = true
-	marker.position.y = 2.3
+	marker.position.y = 3.05
 	add_child(marker)
-	body = Node3D.new()
-	body.scale = Vector3.ONE * 1.15
+	Kit.sector(self, 0.0, 0.62, 360, Color(Kit.INK, 0.25), 16).position.y = 0.03
+	body = Monarc.new()
 	add_child(body)
-	Kit.box(body, Vector3(0.2, 0.6, 0.25), Kit.FRAME, Vector3(-0.22, 0.3, 0))
-	Kit.box(body, Vector3(0.2, 0.6, 0.25), Kit.FRAME, Vector3(0.22, 0.3, 0))
-	Kit.box(body, Vector3(0.75, 0.65, 0.5), Kit.CHROME, Vector3(0, 0.95, 0))
-	Kit.box(body, Vector3(0.42, 0.36, 0.42), Kit.CHROME, Vector3(0, 1.48, 0))
-	Kit.box(body, Vector3(0.32, 0.09, 0.05), Kit.PLAYER, Vector3(0, 1.5, 0.23), 0.0, true)
-	Kit.box(body, Vector3(0.5, 0.5, 0.2), Kit.PLAYER, Vector3(0, 1.0, -0.34))
-	arms = Node3D.new()
-	arms.position.y = 0.95
-	body.add_child(arms)
-	if weapon == "blades":
-		for side in [-1.0, 1.0]:
-			Kit.box(arms, Vector3(0.16, 0.16, 0.45), Kit.FRAME, Vector3(side * 0.55, 0, 0.15))
-			Kit.box(arms, Vector3(0.07, 0.2, 1.15), Kit.PHASE, Vector3(side * 0.55, 0, 0.9), 0.025, true)
-	else:
-		Kit.box(arms, Vector3(0.14, 0.14, 1.5), Kit.FRAME, Vector3(0.55, 0, 0.55))
-		hammer_head = Kit.box(arms, Vector3(0.85, 0.6, 0.55), Kit.STEEL, Vector3(0.55, 0, 1.4))
-		Kit.box(arms, Vector3(0.87, 0.62, 0.14), Kit.F10, Vector3(0.55, 0, 1.4), 0.0)
+	body.build(weapon)
 	# Ladebalken über dem Kopf, auch im Boss sichtbar.
 	charge_label = Label3D.new()
 	charge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -86,7 +69,7 @@ func _ready() -> void:
 	charge_label.font_size = 96
 	charge_label.outline_size = 28
 	charge_label.outline_modulate = Kit.INK
-	charge_label.position.y = 3.3
+	charge_label.position.y = 3.6
 	charge_label.visible = false
 	add_child(charge_label)
 	charge_ring = Kit.sector(self, 0.95, 1.15, 360, Kit.F10)
@@ -307,12 +290,8 @@ const CHARGE_COLORS := [Color("e9edf3"), Color("ffd21a"), Color("ff7a1a"), Color
 func _show_charge() -> void:
 	var active := state == "charge"
 	charge_label.visible = active
-	if hammer_head:
-		var m: StandardMaterial3D = hammer_head.material_override
-		var level := charge_level() if active else 0
-		m.albedo_color = CHARGE_COLORS[level] if level > 0 else Kit.STEEL
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if level > 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		hammer_head.scale = Vector3.ONE * (1.0 + 0.18 * level)
+	var hot := charge_level() if active else 0
+	body.show_heat(hot, CHARGE_COLORS[hot])
 	if not active:
 		return
 	var level := charge_level()
@@ -323,29 +302,20 @@ func _show_charge() -> void:
 		game.ring(position, 1.4 + 0.5 * level, CHARGE_COLORS[level])
 		game.vibrate(20 + 15 * level)
 
-func _animate(_delta: float) -> void:
+func _animate(delta: float) -> void:
 	_show_charge()
 	rotation.y = Kit.yaw(facing)
-	body.rotation = Vector3.ZERO
-	arms.rotation = Vector3.ZERO
 	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0
-	match state:
-		"dodge":
-			body.rotation.x = 0.6
-		"attack":
-			var t: float = clamp((timer - attack.windup * 0.6) / (attack.windup * 0.4 + 0.08), 0.0, 1.0)
-			if weapon == "blades":
-				var side := 1.0 if combo % 2 == 0 else -1.0
-				arms.rotation.y = lerp(1.4, -1.4, t) * side
-			else:
-				arms.rotation.x = lerp(-1.7, 0.35, t)
-		"charge":
-			arms.rotation.x = -1.7
-			var level := charge_level()
-			charge_ring.visible = true
-			charge_ring.scale = Vector3.ONE * (1.0 + 0.25 * level)
-			charge_ring.material_override.albedo_color = CHARGE_COLORS[level]
-		"repair":
-			body.position.y = -0.2
-			return
-	body.position.y = 0.0
+	body.animate(self, delta)
+	if state == "dodge":
+		# Zwei Nachbilder je Ausweichen.
+		if ghosts < 2 and timer < DODGE_TIME * (0.95 - 0.4 * ghosts):
+			ghosts += 1
+			body.ghost(game.world)
+	else:
+		ghosts = 0
+	if state == "charge":
+		var level := charge_level()
+		charge_ring.visible = true
+		charge_ring.scale = Vector3.ONE * (1.0 + 0.25 * level)
+		charge_ring.material_override.albedo_color = CHARGE_COLORS[level]

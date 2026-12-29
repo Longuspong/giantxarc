@@ -5,6 +5,7 @@ extends Node3D
 
 const NOTICE := 13.0      # ab hier bemerkt er den Spieler
 const GIVE_UP := 17.0
+const OPEN_BONUS := 1.5   # Schaden auf Stellen, an denen ein Teil fehlt
 const LINE := 18.0        # Länge von Sturm und Strahl
 
 var id := "rammbock"
@@ -37,6 +38,9 @@ var rng := RandomNumberGenerator.new()
 var body: Node3D
 var core: MeshInstance3D
 var legs: Array = []
+var spots: Array = []      # leuchtende offene Stellen
+var hits := 0
+var open_hits := 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -72,6 +76,8 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 	# Trefferpunkte: Körper plus Teile. Das nächste im Schlagkegel zählt.
 	var best := ""
 	var best_d := INF
+	var near := ""  # was der Schlag wirklich zuerst berührt
+	var near_d := INF
 	var targets := {"body": [position, radius]}
 	for part in parts:
 		targets[part] = [_to_world(parts[part].offset), 0.9 * size]
@@ -84,6 +90,9 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 			continue
 		# Teile haben Vorrang vor dem Körper.
 		var score: float = d + (0.8 if part == "body" else 0.0)
+		if score < near_d:
+			near_d = score
+			near = part
 		# Heile Teile zählen vor offenen Stellen, sonst verdeckt der Kopf den Dorn.
 		if part != "body" and parts[part].hp <= 0.0:
 			score += 10.0 if _any_intact_in_reach(targets, part, from, dir, reach, arc) else 0.0
@@ -97,24 +106,31 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 	var total := dmg
 	var color := Color.WHITE
 	var where: Vector3 = targets[best][0]
-	if best != "body":
+	var just_broken := ""
+	if best != "body" and parts[best].hp > 0.0:
 		var p: Dictionary = parts[best]
-		if p.hp > 0.0:
-			var fit: float = game.player.stats[p.kind]
-			p.hp -= dmg * part_mult * fit
-			# Grau statt gelb: diese Waffe taugt für dieses Teil kaum.
-			color = Kit.F10 if fit >= 0.5 else Kit.STEEL
-			if p.hp <= 0.0:
-				_break(best)
-				stag += 80.0
-		else:
-			total *= 1.5  # offene Schwachstelle
-			color = Kit.ENEMY
+		var fit: float = game.player.stats[p.kind]
+		p.hp -= dmg * part_mult * fit
+		# Grau statt gelb: diese Waffe taugt für dieses Teil kaum.
+		color = Kit.F10 if fit >= 0.5 else Kit.STEEL
+		if p.hp <= 0.0:
+			just_broken = best
+			_break(best)
+			stag += 80.0
+	# Offene Stelle getroffen: mehr Schaden, auch wenn der Schlag daneben noch ein Teil erwischt.
+	hits += 1
+	var open: bool = near != "body" and near in parts and parts[near].hp <= 0.0 and near != just_broken
+	if open:
+		open_hits += 1
+		total *= OPEN_BONUS
+		color = Kit.ENEMY
+		where = targets[near][0]
+		game.burst(where + Vector3(0, 1.6 * size, 0), Kit.ENEMY, 4)
 	if state == "down":
 		total *= 1.25
 	hp -= total
 	flash = 0.1
-	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), "%d" % total, color)
+	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open else "%d") % total, color, open)
 	_add_stagger(stag)
 	if hp <= 0.0:
 		_die()
@@ -128,6 +144,7 @@ func _break(part: String, silent := false) -> void:
 	var spot := Vector3(parts[part].offset.x * 0.8, 1.7, parts[part].offset.z * 0.8)
 	var w := Kit.box(body, Vector3(0.5, 0.5, 0.5), Kit.ENEMY, spot, 0.04, true)
 	w.rotation = Vector3(0.7, 0.7, 0)
+	spots.append(w)
 	if silent:
 		return
 	game.part_broken(self, part)
@@ -182,6 +199,8 @@ func _physics_process(delta: float) -> void:
 	if state == "dead":
 		return
 	flash = max(0.0, flash - delta)
+	for w in spots:
+		w.scale = Vector3.ONE * (1.0 + 0.25 * sin(Time.get_ticks_msec() * 0.008))
 	core.material_override.albedo_color = Color.WHITE if flash > 0.0 else (Kit.DANGER if overclock else Kit.ENEMY)
 	if game.over:
 		return

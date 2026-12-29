@@ -30,7 +30,7 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.5
+## Stand 0.5.1
 
 Design und offene Punkte: [docs/design.md](docs/design.md).
 
@@ -39,7 +39,7 @@ Design und offene Punkte: [docs/design.md](docs/design.md).
 - **Zuhause:** Ankommen heilt und füllt die Kits auf.
 - **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
 - **Nest:** Loch im Boden an einem von vier Plätzen, 3 Höhlen, am Ende der Alpha. Nach dem Sieg erscheint ein Aufstieg; das Nest ist dann leer und später taucht woanders ein neues auf.
-- **Teile:** ◆ brechen (Hammer), ✂ abtrennen (Klingen). Die falsche Waffe braucht gut fünfmal so lange; ihre Treffer erscheinen grau. Du bekommst genau das Teil.
+- **Teile:** ◆ brechen (Hammer), ✂ abtrennen (Klingen). Die falsche Waffe braucht gut fünfmal so lange; ihre Treffer erscheinen grau. Du bekommst genau das Teil. Die offene Stelle glüht, Treffer dort machen 50 % mehr Schaden.
 - **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch.
 - **Spiel-Log:** Werkbank oder Pause → *Log kopieren*. Enthält nur Sitzungen ab der aktuellen Version.
 
@@ -55,6 +55,7 @@ Inhalte sind Daten:
 | `scripts/orders.gd` | Aufträge als Etappen |
 | `scripts/items.gd` | Rezepte, Kombinationen und ihre Wirkung |
 | `scripts/weapons.gd` | Waffenwerte |
+| `scripts/monarc.gd` | Aussehen und Posen der Spielfigur und ihrer Waffen |
 | `scripts/rooms.gd` | Karte, Nestplätze, heimischer ARC |
 
 ```

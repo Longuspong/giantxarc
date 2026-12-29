@@ -1,0 +1,448 @@
+class_name Monarc
+extends Node3D
+## Körper der Spielfigur: bewegliche Glieder, Waffe in der Hand, Posen.
+## Nur Aussehen. Zeiten, Treffer und Reichweiten stehen in player.gd und weapons.gd.
+## Index 0 = rechte Seite (-X), 1 = linke Seite (+X). Vorne ist +Z.
+
+const LINE := 0.032                       # Tintenumriss
+const BLUE := Kit.PLAYER
+const BLUE_LIGHT := Color("5d8dec")
+const BLUE_DARK := Color("1b48a8")
+const WHITE := Kit.CHROME
+const GREY := Color("b4bdcb")
+
+## Ein bewegliches Glied: sammelt Bauteile und wird zu höchstens drei Netzen.
+class Limb:
+	var solid := Kit.Batch.new()
+	var ink := Kit.Batch.new()
+	var glow := Kit.Batch.new()
+
+	static func at(pos: Vector3, rot := Vector3.ZERO) -> Transform3D:
+		return Transform3D(Basis.from_euler(rot), pos)
+
+	func box(size: Vector3, color: Color, pos: Vector3, rot := Vector3.ZERO) -> void:
+		solid.box(size, color, pos, rot)
+		ink.box(size + Vector3.ONE * LINE * 2.0, Kit.INK, pos, rot)
+
+	func cyl(bottom: float, top: float, height: float, color: Color, pos: Vector3, rot := Vector3.ZERO, sides := 8) -> void:
+		solid.cyl(bottom, top, height, color, pos, sides, rot)
+		ink.cyl(bottom + LINE, top + LINE, height + LINE * 2.0, Kit.INK, pos, sides, rot)
+
+	func plate(bottom: Vector2, top: Vector2, height: float, color: Color, pos: Vector3, rot := Vector3.ZERO, shift := Vector2.ZERO) -> void:
+		var more := Vector2.ONE * LINE * 2.0
+		solid.frustum(bottom, top, height, color, at(pos, rot), shift)
+		ink.frustum(bottom + more, top + more, height + LINE * 2.0, Kit.INK, at(pos, rot), shift)
+
+	func prism(points: Array, thick: float, color: Color, pos := Vector3.ZERO, rot := Vector3.ZERO, outline := true) -> void:
+		var shape := PackedVector2Array(points)
+		solid.prism(shape, thick, color, at(pos, rot))
+		if outline:
+			_ink_prism(shape, thick, pos, rot)
+
+	func light_prism(points: Array, thick: float, color: Color, pos := Vector3.ZERO, rot := Vector3.ZERO) -> void:
+		glow.prism(PackedVector2Array(points), thick, color, at(pos, rot))
+		_ink_prism(PackedVector2Array(points), thick, pos, rot)
+
+	func _ink_prism(shape: PackedVector2Array, thick: float, pos: Vector3, rot: Vector3) -> void:
+		if Geometry2D.is_polygon_clockwise(shape):
+			shape.reverse()
+		for grown in Geometry2D.offset_polygon(shape, LINE, Geometry2D.JOIN_MITER):
+			ink.prism(grown, thick + LINE * 2.0, Kit.INK, at(pos, rot))
+
+	func light(size: Vector3, pos: Vector3, color := Kit.OVERSHIELD, rot := Vector3.ZERO) -> void:
+		glow.box(size, color, pos, rot)
+
+	func commit(parent: Node3D, mats: Dictionary) -> void:
+		for k in ["solid", "ink", "glow"]:
+			var m: MeshInstance3D = get(k).commit(parent, mats[k])
+			if m and k == "solid":
+				m.add_to_group("monarc_solid")
+
+var weapon := "blades"
+var mats := {}
+var hips: Node3D
+var torso: Node3D
+var head: Node3D
+var arm := []
+var elbow := []
+var grip := []
+var leg := []
+var knee := []
+var scarf := []
+var flames := []
+var edge_mat: StandardMaterial3D   # leuchtende Schneiden
+var heat: MeshInstance3D           # Ladung des Hammers
+var cartridges := []
+var step := 0.0                    # Laufzyklus
+var goal := {}                     # Zielwinkel der aktuellen Pose
+
+func build(weapon_: String) -> void:
+	weapon = weapon_
+	mats = {"solid": Kit.batch_mat("toon"), "ink": Kit.batch_mat("ink"), "glow": Kit.batch_mat("glow")}
+	scale = Vector3.ONE * 1.12
+	hips = _joint(self, Vector3(0, 0.84, 0))
+	_build_hips()
+	torso = _joint(hips, Vector3(0, 0.08, 0))
+	_build_torso()
+	head = _joint(torso, Vector3(0, 0.6, 0.02))
+	_build_head()
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		_build_leg(side)
+		_build_arm(side)
+	_build_scarf()
+	if weapon == "blades":
+		for i in 2:
+			_build_blade(i)
+	else:
+		_build_hammer()
+
+func _joint(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+# ---------------------------------------------------------------- Bauteile
+
+func _build_hips() -> void:
+	var l := Limb.new()
+	l.plate(Vector2(0.3, 0.26), Vector2(0.38, 0.3), 0.16, Kit.FRAME, Vector3.ZERO)
+	l.plate(Vector2(0.12, 0.07), Vector2(0.22, 0.1), 0.22, BLUE, Vector3(0, -0.03, 0.17), Vector3(-0.15, 0, 0))
+	for s in [-1.0, 1.0]:
+		l.plate(Vector2(0.1, 0.24), Vector2(0.1, 0.32), 0.24, WHITE, Vector3(s * 0.27, -0.03, 0), Vector3(0, 0, s * 0.22))
+	l.commit(hips, mats)
+
+func _build_torso() -> void:
+	var l := Limb.new()
+	l.cyl(0.15, 0.17, 0.18, Kit.FRAME, Vector3(0, 0.07, 0))
+	l.plate(Vector2(0.4, 0.32), Vector2(0.74, 0.46), 0.42, WHITE, Vector3(0, 0.33, 0))
+	# Brustplatten mit leuchtender Fuge, darunter der Kern.
+	for s in [-1.0, 1.0]:
+		l.plate(Vector2(0.2, 0.07), Vector2(0.3, 0.09), 0.2, BLUE, Vector3(s * 0.18, 0.4, 0.21), Vector3(0.16, 0, s * 0.12))
+		l.light(Vector3(0.24, 0.035, 0.03), Vector3(s * 0.15, 0.27, 0.215), Kit.OVERSHIELD, Vector3(0, 0, s * 0.5))
+	l.cyl(0.09, 0.09, 0.08, Kit.FRAME, Vector3(0, 0.24, 0.19), Vector3(PI / 2, 0, 0), 6)
+	l.glow.cyl(0.062, 0.062, 0.1, Kit.OVERSHIELD, Vector3(0, 0.24, 0.195), 6, Vector3(PI / 2, 0, 0))
+	# Kragen mit Warnstreifen.
+	l.plate(Vector2(0.42, 0.36), Vector2(0.3, 0.28), 0.1, Kit.F10, Vector3(0, 0.57, 0))
+	for x in [-0.14, 0.0, 0.14]:
+		l.solid.box(Vector3(0.05, 0.075, 0.02), Kit.INK, Vector3(x, 0.565, 0.168), Vector3(-0.35, 0, 0.5))
+	# Rückentornister mit zwei Düsen.
+	l.plate(Vector2(0.38, 0.16), Vector2(0.5, 0.22), 0.4, WHITE, Vector3(0, 0.36, -0.29))
+	l.box(Vector3(0.16, 0.36, 0.06), BLUE, Vector3(0, 0.38, -0.4))
+	for s in [-1.0, 1.0]:
+		l.cyl(0.11, 0.07, 0.2, Kit.FRAME, Vector3(s * 0.16, 0.12, -0.36), Vector3(0.35, 0, 0))
+		l.glow.cyl(0.075, 0.075, 0.02, Kit.OVERSHIELD, Vector3(s * 0.16, 0.022, -0.396), 8, Vector3(0.35, 0, 0))
+		# Schulterplatten: blauer Rand, helle Kappe, Leuchtfuge.
+		var tilt := Vector3(0, 0, -s * 0.3)
+		l.plate(Vector2(0.4, 0.46), Vector2(0.38, 0.44), 0.09, BLUE, Vector3(s * 0.5, 0.42, 0), tilt)
+		l.plate(Vector2(0.36, 0.42), Vector2(0.22, 0.28), 0.18, WHITE, Vector3(s * 0.54, 0.55, 0), tilt)
+		l.solid.frustum(Vector2(0.375, 0.13), Vector2(0.235, 0.1), 0.19, BLUE, Limb.at(Vector3(s * 0.54, 0.555, 0), tilt))
+		l.light(Vector3(0.035, 0.03, 0.3), Vector3(s * 0.72, 0.485, 0), Kit.OVERSHIELD, tilt)
+	l.commit(torso, mats)
+	# Flammen nur beim Ausweichen und im Überladen.
+	for s in [-1.0, 1.0]:
+		var f := Kit.Batch.new()
+		f.cyl(0.02, 0.11, 0.5, Kit.OVERSHIELD, Vector3(0, -0.25, 0), 6)
+		f.cyl(0.0, 0.06, 0.32, Color.WHITE, Vector3(0, -0.16, 0.05), 6)
+		var n := _joint(torso, Vector3(s * 0.16, 0.02, -0.4))
+		n.rotation.x = 0.8
+		f.commit(n, mats.glow)
+		n.visible = false
+		flames.append(n)
+
+func _build_head() -> void:
+	var l := Limb.new()
+	l.cyl(0.09, 0.09, 0.12, Kit.FRAME, Vector3(0, 0.02, 0))
+	l.plate(Vector2(0.27, 0.28), Vector2(0.36, 0.4), 0.27, WHITE, Vector3(0, 0.2, 0))
+	l.plate(Vector2(0.16, 0.09), Vector2(0.22, 0.12), 0.1, GREY, Vector3(0, 0.1, 0.16))
+	# Ein durchgehendes Visierband, leicht nach oben geneigt, damit man es von oben sieht.
+	l.solid.box(Vector3(0.385, 0.17, 0.06), Kit.INK, Vector3(0, 0.245, 0.195), Vector3(-0.45, 0, 0))
+	l.light(Vector3(0.33, 0.095, 0.06), Vector3(0, 0.25, 0.208), Kit.OVERSHIELD, Vector3(-0.45, 0, 0))
+	# Nach hinten geschwungene Helmplatten.
+	l.prism([Vector2(0.17, 0.34), Vector2(0.06, 0.43), Vector2(-0.12, 0.45), Vector2(-0.4, 0.44), Vector2(-0.24, 0.3), Vector2(-0.18, 0.26)], 0.13, BLUE)
+	for s in [-1.0, 1.0]:
+		l.prism([Vector2(0.15, 0.33), Vector2(0.02, 0.39), Vector2(-0.32, 0.37), Vector2(-0.22, 0.26), Vector2(-0.18, 0.2)], 0.11, WHITE, Vector3(s * 0.135, 0, 0))
+		# Ohrscheibe, daran zwei Antennenblätter.
+		l.cyl(0.1, 0.1, 0.07, GREY, Vector3(s * 0.2, 0.2, -0.03), Vector3(0, 0, PI / 2))
+		l.glow.cyl(0.05, 0.05, 0.08, Kit.OVERSHIELD, Vector3(s * 0.2, 0.2, -0.03), 8, Vector3(0, 0, PI / 2))
+	l.prism([Vector2(-0.02, 0.2), Vector2(-0.1, 0.26), Vector2(-0.34, 0.6), Vector2(-0.16, 0.2)], 0.035, WHITE, Vector3(0.25, 0, 0))
+	l.prism([Vector2(-0.06, 0.16), Vector2(-0.12, 0.22), Vector2(-0.4, 0.36), Vector2(-0.16, 0.13)], 0.035, WHITE, Vector3(0.25, 0, 0))
+	l.commit(head, mats)
+
+func _build_leg(side: float) -> void:
+	var hip := _joint(hips, Vector3(side * 0.17, -0.05, 0))
+	var l := Limb.new()
+	l.cyl(0.085, 0.1, 0.34, Kit.FRAME, Vector3(0, -0.17, 0))
+	l.plate(Vector2(0.2, 0.22), Vector2(0.23, 0.27), 0.22, WHITE, Vector3(0, -0.14, 0.02))
+	l.commit(hip, mats)
+	var k := _joint(hip, Vector3(0, -0.35, 0))
+	l = Limb.new()
+	l.plate(Vector2(0.27, 0.32), Vector2(0.18, 0.2), 0.32, WHITE, Vector3(0, -0.19, 0))
+	l.plate(Vector2(0.15, 0.08), Vector2(0.19, 0.1), 0.18, BLUE, Vector3(0, -0.02, 0.12), Vector3(-0.1, 0, 0))
+	l.plate(Vector2(0.25, 0.44), Vector2(0.2, 0.26), 0.11, Kit.FRAME, Vector3(0, -0.4, 0.05), Vector3.ZERO, Vector2(0, -0.05))
+	l.light(Vector3(0.2, 0.03, 0.03), Vector3(0, -0.29, 0.15))
+	l.commit(k, mats)
+	leg.append(hip)
+	knee.append(k)
+
+func _build_arm(side: float) -> void:
+	var a := _joint(torso, Vector3(side * 0.46, 0.42, 0))
+	var l := Limb.new()
+	l.cyl(0.075, 0.085, 0.28, Kit.FRAME, Vector3(0, -0.13, 0))
+	l.commit(a, mats)
+	var e := _joint(a, Vector3(0, -0.27, 0))
+	l = Limb.new()
+	l.plate(Vector2(0.21, 0.23), Vector2(0.15, 0.17), 0.26, WHITE, Vector3(0, -0.13, 0))
+	l.plate(Vector2(0.25, 0.27), Vector2(0.24, 0.26), 0.07, BLUE, Vector3(0, -0.21, 0))
+	l.box(Vector3(0.12, 0.13, 0.13), Kit.FRAME, Vector3(0, -0.32, 0))
+	l.commit(e, mats)
+	arm.append(a)
+	elbow.append(e)
+	grip.append(_joint(e, Vector3(0, -0.33, 0)))
+
+## Söldnerschal: Kette aus Stoffstücken, die der Bewegung nachhängt.
+func _build_scarf() -> void:
+	var l := Limb.new()
+	l.plate(Vector2(0.4, 0.38), Vector2(0.32, 0.3), 0.08, BLUE_DARK, Vector3(0, 0.63, 0))
+	l.commit(torso, mats)
+	var at := _joint(torso, Vector3(0.1, 0.62, -0.2))
+	for i in 4:
+		l = Limb.new()
+		var w := 0.2 + 0.035 * i
+		l.plate(Vector2(w + 0.035, 0.035), Vector2(w, 0.035), 0.24, BLUE_DARK if i % 2 == 0 else BLUE, Vector3(0, -0.12, 0))
+		l.commit(at, mats)
+		scarf.append(at)
+		at = _joint(at, Vector3(0, -0.23, 0))
+
+## Trennklinge: geschwungener Stahlrücken, leuchtende Schneide.
+func _build_blade(i: int) -> void:
+	var g: Node3D = grip[i]
+	var roll := Vector3(0, 0, (0.95 if i == 0 else -0.95))
+	var l := Limb.new()
+	l.box(Vector3(0.075, 0.09, 0.32), Kit.FRAME, Vector3(0, 0, -0.03))
+	l.box(Vector3(0.085, 0.1, 0.05), BLUE, Vector3(0, 0, -0.2))
+	l.prism([Vector2(0.12, -0.2), Vector2(0.2, -0.17), Vector2(0.22, 0.12), Vector2(0.12, 0.16)], 0.12, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.2, 0.0), Vector2(0.22, 0.1), Vector2(0.62, 0.13), Vector2(1.02, 0.12), Vector2(1.44, 0.0), Vector2(1.0, 0.03)], 0.07, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.3, 0.05), Vector2(0.62, 0.085), Vector2(0.9, 0.08), Vector2(0.62, 0.045)], 0.085, BLUE, Vector3.ZERO, roll, false)
+	l.commit(g, mats)
+	# Eigenes Material, damit die Schneide im Überladen pulsieren kann.
+	if edge_mat == null:
+		edge_mat = Kit.batch_mat("glow")
+	var e := Limb.new()
+	e.light_prism([Vector2(0.2, -0.15), Vector2(0.58, -0.17), Vector2(1.02, -0.12), Vector2(1.5, 0.0), Vector2(1.0, 0.03), Vector2(0.2, 0.0)], 0.04, Kit.PHASE, Vector3.ZERO, roll)
+	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": edge_mat})
+
+## Stanzhammer: Kopf mit zwei Schlagflächen, Kolben und drei Druckpatronen.
+func _build_hammer() -> void:
+	var g: Node3D = grip[0]
+	var l := Limb.new()
+	l.cyl(0.05, 0.05, 1.5, Kit.FRAME, Vector3(0, 0, 0.32), Vector3(PI / 2, 0, 0), 6)
+	l.cyl(0.085, 0.06, 0.12, WHITE, Vector3(0, 0, -0.46), Vector3(PI / 2, 0, 0), 6)
+	for z in [-0.1, 0.06, 0.5]:
+		l.cyl(0.07, 0.07, 0.1, BLUE, Vector3(0, 0, z), Vector3(PI / 2, 0, 0), 6)
+	var c := Vector3(0, 0, 1.12)
+	l.plate(Vector2(0.3, 0.12), Vector2(0.2, 0.12), 0.2, GREY, c + Vector3(0, 0, -0.3), Vector3(PI / 2, 0, 0))
+	l.box(Vector3(0.44, 0.5, 0.46), Kit.STEEL, c)
+	for s in [-1.0, 1.0]:
+		l.plate(Vector2(0.4, 0.42), Vector2(0.56, 0.58), 0.14, Kit.FRAME, c + Vector3(0, s * 0.31, 0), Vector3(0.0 if s > 0 else PI, 0, 0))
+		l.box(Vector3(0.58, 0.1, 0.6), WHITE, c + Vector3(0, s * 0.42, 0))
+		l.cyl(0.24, 0.24, 0.05, BLUE, c + Vector3(0, s * 0.485, 0), Vector3.ZERO, 6)
+		l.cyl(0.13, 0.13, 0.06, Kit.INK, c + Vector3(0, s * 0.5, 0), Vector3.ZERO, 6)
+		l.cyl(0.055, 0.055, 0.52, GREY, c + Vector3(s * 0.25, 0, -0.1), Vector3.ZERO, 6)
+	l.box(Vector3(0.47, 0.15, 0.49), Kit.F10, c)
+	for x in [-0.15, 0.0, 0.15]:
+		l.solid.box(Vector3(0.06, 0.16, 0.5), Kit.INK, c + Vector3(x, 0, 0), Vector3(0, 0, 0.5))
+	l.commit(g, mats)
+	for i in 3:
+		cartridges.append(Kit.box(g, Vector3(0.12, 0.09, 0.05), Kit.FRAME, c + Vector3(-0.14 + 0.14 * i, 0.17, 0.25), 0.015, true))
+	# Glühender Kopf beim Aufladen.
+	heat = Kit.box(g, Vector3(0.62, 1.1, 0.64), Color.WHITE, c, 0.035, true)
+	heat.visible = false
+
+# ---------------------------------------------------------------- Bewegung
+
+## Weiche Annäherung; Angriffe setzen k hoch und sind damit sofort da.
+func _to(node: Node3D, rot: Vector3, w: float) -> void:
+	node.rotation = node.rotation.lerp(rot, w)
+
+## Waffe in einen Winkel über der Waagerechten drehen, egal wie der Arm steht.
+func _grip(i: int, up: float, w: float, side := 0.0) -> void:
+	_to(grip[i], Vector3(-up - arm[i].rotation.x - elbow[i].rotation.x, side, 0), w)
+
+func animate(p: Player, delta: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var breath := sin(now * 2.2)
+	var run: bool = p.moving and p.state in ["idle", "charge", "repair"]
+	var pace: float = {"idle": 1.0, "charge": 0.45, "repair": 0.45}.get(p.state, 1.0)
+	step = fmod(step + delta * (12.5 if weapon == "blades" else 10.5) * pace, TAU) if run else 0.0
+	var swing := sin(step)
+	var w := 1.0 - exp(-16.0 * delta)
+	var fast := 1.0 - exp(-55.0 * delta)
+	var lean := 0.0          # Oberkörper nach vorn
+	var twist := 0.0         # Oberkörper zur Seite
+	var bob := breath * 0.012
+	var stride := [0.0, 0.0]
+	var bend := [0.12, 0.12]
+	rotation = Vector3.ZERO
+
+	if run:
+		lean = 0.28 * pace
+		bob = absf(cos(step)) * 0.07 - 0.03
+		stride = [swing * 0.85 * pace, -swing * 0.85 * pace]
+		bend = [0.25 + maxf(0.0, cos(step)) * 1.0 * pace, 0.25 + maxf(0.0, -cos(step)) * 1.0 * pace]
+
+	match p.state:
+		"attack":
+			stride = [0.45, -0.6]
+			bend = [0.35, 0.55]
+			var t: float = clampf((p.timer - p.attack.windup * 0.6) / (p.attack.windup * 0.4 + 0.08), 0.0, 1.0)
+			if weapon == "blades":
+				_slash(p, t, fast)
+				lean = 0.22
+				twist = torso.rotation.y
+			else:
+				lean = lerpf(-0.3, 0.5, t)
+				_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
+		"charge":
+			var level := p.charge_level()
+			lean = -0.18 - 0.05 * level
+			stride = [stride[0] - 0.35, stride[1] + 0.3]
+			bend = [0.5, 0.5]
+			var shiver := sin(now * 70.0) * 0.012 * level
+			_hammer_pose(1.95 + shiver, -2.75 + shiver, w)
+		"dodge":
+			rotation.x = 0.45
+			lean = 0.5
+			stride = [0.7, 0.25]
+			bend = [0.9, 0.5]
+			_carry(p, true, w * 1.6)
+		"hurt":
+			lean = -0.45
+			bend = [0.6, 0.6]
+			_carry(p, false, w)
+		"repair":
+			bob = -0.24
+			lean = 0.45
+			stride = [stride[0] - 0.9, stride[1] + 0.25]
+			bend = [1.25, 1.1]
+			_carry(p, false, w)
+		_:
+			_carry(p, run, w)
+
+	hips.position.y = 0.84 + bob
+	for i in 2:
+		_to(leg[i], Vector3(stride[i] - lean * 0.1, 0, 0.06 if i == 1 else -0.06), fast if p.state == "attack" else 1.0 - exp(-30.0 * delta))
+		_to(knee[i], Vector3(bend[i], 0, 0), 1.0 - exp(-30.0 * delta))
+	_to(torso, Vector3(lean, twist if p.state == "attack" else (swing * 0.12 if run else 0.0), 0), fast if p.state == "attack" else w)
+	# Der Kopf schaut immer nach vorn.
+	_to(head, Vector3(-torso.rotation.x * 0.8, -torso.rotation.y * 0.8, 0), w)
+	_wave_scarf(p, now, w)
+	_glow(p, now)
+
+## Waffe ruhig tragen: Klingen gesenkt, beim Laufen nach hinten; Hammer auf der Schulter.
+func _carry(_p: Player, run: bool, w: float) -> void:
+	if weapon == "blades":
+		for i in 2:
+			var s := -1.0 if i == 0 else 1.0
+			if run:
+				_to(arm[i], Vector3(0.75, 0, s * 0.4), w)
+				_to(elbow[i], Vector3(-0.35, 0, 0), w)
+				_grip(i, PI - 0.05, w, -s * 0.12)
+			else:
+				_to(arm[i], Vector3(-0.1, 0, s * 0.32), w)
+				_to(elbow[i], Vector3(-0.75, 0, 0), w)
+				_grip(i, -0.3, w, s * 0.35)
+		return
+	_to(arm[0], Vector3(-0.75, 0, -0.25), w)
+	_to(elbow[0], Vector3(-1.5, 0, 0.0), w)
+	_grip(0, PI - 0.75, w, 0.0)
+	_to(arm[1], Vector3(sin(step) * 0.7 if run else 0.0, 0, 0.22), w)
+	_to(elbow[1], Vector3(-0.6 if run else -0.3, 0, 0), w)
+
+## Vier Schnitte: rechts, links, Schere, Wirbel.
+func _slash(p: Player, t: float, w: float) -> void:
+	var cut: int = posmod(p.combo - 1, 4)
+	var heavy: bool = p.attack == Weapons.BLADE_HEAVY
+	if heavy or cut == 2:
+		# Beide Klingen von außen nach innen.
+		torso.rotation.y = 0.0
+		for i in 2:
+			var s := -1.0 if i == 0 else 1.0
+			_to(arm[i], Vector3(-1.35, 0, 0), w)
+			arm[i].rotation.y = lerpf(1.5, -0.75, t) * s
+			_to(elbow[i], Vector3(-0.15, 0, 0), w)
+			_grip(i, lerpf(0.7, -0.15, t) if heavy else 0.0, 1.0)
+		return
+	var side := 1.0 if cut == 0 else -1.0
+	if cut == 3:
+		rotation.y = lerpf(0.0, -TAU, t)
+	torso.rotation.y = lerpf(1.0, -0.9, t) * side if cut != 3 else 0.0
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var leads := cut == 3 or (s > 0.0) == (side > 0.0)
+		_to(arm[i], Vector3(-1.4, s * (1.1 if cut == 3 else 0.15), 0) if leads else Vector3(0.5, 0, s * 0.5), w)
+		_to(elbow[i], Vector3(-0.1, 0, 0), w)
+		_grip(i, 0.0 if leads else PI - 0.2, 1.0)
+
+## Beide Hände am Stiel. up = Winkel des Hammers, raise = Winkel der Arme.
+func _hammer_pose(up: float, raise: float, w: float) -> void:
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		_to(arm[i], Vector3(raise, 0, 0), w)
+		arm[i].rotation.y = lerpf(arm[i].rotation.y, -s * 0.55, w)
+		_to(elbow[i], Vector3(-0.25, 0, 0), w)
+	_grip(0, up, w, -0.35)
+
+func _wave_scarf(p: Player, now: float, w: float) -> void:
+	var wind := 0.15
+	if p.state == "dodge":
+		wind = 1.5
+	elif p.moving:
+		wind = 1.0
+	for i in scarf.size():
+		var wave := sin(now * (4.0 + 7.0 * wind) - i * 1.1) * (0.06 + 0.12 * wind)
+		var rest := 0.35 + wind * 0.75 if i == 0 else wind * 0.12
+		_to(scarf[i], Vector3(rest + wave - (torso.rotation.x if i == 0 else 0.0), wave * 0.4, 0), w)
+
+func _glow(p: Player, now: float) -> void:
+	var boost := p.overdrive > 0.0
+	for f in flames:
+		f.visible = p.state == "dodge" or boost
+		f.scale = Vector3(1, randf_range(0.8, 1.25) * (1.3 if p.state == "dodge" else 0.7), 1)
+	if weapon == "blades":
+		edge_mat.albedo_color = Color.WHITE
+		var size_ := 1.0
+		if boost:
+			# Vertexfarbe mal Material: über 1 wird die Schneide fast weiß.
+			edge_mat.albedo_color = Color(1.7, 1.12, 1.18) if sin(now * 22.0) > 0.0 else Color(1.2, 1.05, 1.08)
+			size_ = 1.18
+		for g in grip:
+			g.scale = Vector3.ONE * size_
+		return
+	for i in 3:
+		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter > i else Kit.FRAME
+
+## Ladung am Hammerkopf: Farbe und Größe je Stufe.
+func show_heat(level: int, color: Color) -> void:
+	if heat == null:
+		return
+	heat.visible = level > 0
+	heat.scale = Vector3.ONE * (1.0 + 0.14 * level)
+	heat.material_override.albedo_color = color
+
+## Nachbild beim Ausweichen.
+func ghost(world: Node3D) -> void:
+	var m := Kit.mat(Color(Kit.OVERSHIELD, 0.45))
+	var root := Node3D.new()
+	world.add_child(root)
+	for n in find_children("*", "MeshInstance3D", true, false):
+		if n.is_in_group("monarc_solid"):
+			var c := MeshInstance3D.new()
+			c.mesh = n.mesh
+			c.material_override = m
+			root.add_child(c)
+			c.global_transform = n.global_transform
+	var t := root.create_tween()
+	t.tween_property(m, "albedo_color:a", 0.0, 0.28)
+	t.tween_callback(root.queue_free)

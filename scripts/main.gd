@@ -19,6 +19,7 @@ var over := true
 var hunt_time := 0.0
 var hunt_id := 0
 var shake_amount := 0.0
+var popup_side := 1.0
 var world: World
 var use_touch := false
 var using_pad := false
@@ -221,7 +222,7 @@ func part_broken(b: Boss, id: String) -> void:
 	order_event("part", {"giant": b.id, "alpha": b.alpha, "part": id, "item": b.parts[id].drop})
 
 func enemy_died(b: Boss) -> void:
-	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp)})
+	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp), "treffer": b.hits, "offen": b.open_hits})
 	for item in b.def.loot:
 		gain(item, b.def.loot[item])
 	save.credits += b.def.credits
@@ -602,17 +603,21 @@ func hitstop(time: float) -> void:
 	await get_tree().create_timer(time, true, false, true).timeout
 	Engine.time_scale = 1.0
 
-func popup(pos: Vector3, text: String, color: Color) -> void:
+func popup(pos: Vector3, text: String, color: Color, big := false) -> void:
 	var l := Label3D.new()
 	l.text = text
 	l.modulate = color
 	l.outline_modulate = Kit.INK
 	l.outline_size = 14
-	l.font_size = 64 if text.length() < 8 else 72
+	l.font_size = 84 if big else (64 if text.length() < 8 else 72)
 	l.pixel_size = 0.009
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.position = pos + Vector3(0, 3.0, 0)
+	# Schadenszahlen abwechselnd nach links und rechts fächern, sonst stapeln sie sich.
+	if big or text.is_valid_int():
+		popup_side = -popup_side
+		l.position += cam.basis.x * popup_side * randf_range(0.3, 1.5) + Vector3(0, randf_range(-0.5, 0.7), 0)
 	world.add_child(l)
 	var t := l.create_tween()
 	t.tween_property(l, "position:y", l.position.y + 1.4, 0.7)
@@ -623,11 +628,30 @@ func _fade(node: MeshInstance3D, time: float) -> void:
 	t.tween_property(node.material_override, "albedo_color:a", 0.0, time)
 	t.tween_callback(node.queue_free)
 
+## Hieb als Sichel: außen genau die Reichweite, an den Enden spitz.
 func swing(pos: Vector3, dir: Vector3, reach: float, arc: float, color: Color) -> void:
-	var s := Kit.sector(world, reach * 0.45, reach, arc, Color(color, 0.7))
-	s.position = pos + Vector3(0, 0.9, 0)
-	s.rotation.y = Kit.yaw(dir)
-	_fade(s, 0.18)
+	var holder := Node3D.new()
+	world.add_child(holder)
+	holder.position = pos + Vector3(0, 0.95, 0)
+	holder.rotation.y = Kit.yaw(dir)
+	for layer in [[0.42, 1.0, Color(color, 0.7)], [0.16, 0.97, Color(1, 1, 1, 0.85)]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var steps := 24
+		var a := deg_to_rad(arc)
+		var edge := func(i: int, outer: bool) -> Vector3:
+			var k := float(i) / steps
+			var thick: float = layer[0] * (1.0 if arc >= 360.0 else pow(sin(PI * k), 0.7))
+			var rad: float = reach * (layer[1] if outer else layer[1] - thick)
+			return Vector3(sin(a * (k - 0.5)), 0, cos(a * (k - 0.5))) * rad
+		for i in steps:
+			for v in [edge.call(i, false), edge.call(i, true), edge.call(i + 1, true), edge.call(i, false), edge.call(i + 1, true), edge.call(i + 1, false)]:
+				st.add_vertex(v)
+		var m := Kit.mesh(holder, st.commit(), layer[2], Vector3(0, 0.02 if layer[0] < 0.3 else 0.0, 0), 0.0)
+		m.create_tween().tween_property(m.material_override, "albedo_color:a", 0.0, 0.2)
+	var t := holder.create_tween()
+	t.tween_interval(0.21)
+	t.tween_callback(holder.queue_free)
 
 func ring(pos: Vector3, radius: float, color: Color) -> void:
 	var s := Kit.sector(world, radius * 0.82, radius, 360, Color(color, 0.85))

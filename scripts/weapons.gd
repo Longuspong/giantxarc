@@ -28,16 +28,17 @@ const BLADE_LIGHT := [
 ]
 const BLADE_HEAVY := {"windup": 0.22, "recover": 0.3, "damage": 46, "part": 1.5, "stagger": 12, "range": 2.7, "arc": 140, "lunge": 1.4}
 
+## Mehr Schaden als die Klingen, weil der Hammer langsam und unbeweglich ist.
 const HAMMER_LIGHT := [
-	{"windup": 0.26, "recover": 0.3, "damage": 40, "part": 1.0, "stagger": 16, "range": 2.8, "arc": 120, "lunge": 0.4},
-	{"windup": 0.28, "recover": 0.32, "damage": 48, "part": 1.0, "stagger": 18, "range": 2.8, "arc": 140, "lunge": 0.4},
-	{"windup": 0.42, "recover": 0.5, "damage": 78, "part": 1.2, "stagger": 34, "range": 3.0, "arc": 120, "lunge": 0.8},
+	{"windup": 0.26, "recover": 0.3, "damage": 50, "part": 0.80, "stagger": 16, "range": 2.8, "arc": 120, "lunge": 0.4},
+	{"windup": 0.28, "recover": 0.32, "damage": 60, "part": 0.80, "stagger": 18, "range": 2.8, "arc": 140, "lunge": 0.4},
+	{"windup": 0.42, "recover": 0.5, "damage": 98, "part": 0.96, "stagger": 34, "range": 3.0, "arc": 120, "lunge": 0.8},
 ]
 ## Ladestufen 0..3: benötigte Haltezeit und Schlagwerte.
 const HAMMER_CHARGE_TIMES := [0.0, 0.45, 1.0, 1.7]
 const HAMMER_CHARGE := [
-	{"windup": 0.18, "recover": 0.4, "damage": 45, "part": 1.2, "stagger": 20, "range": 3.0, "arc": 120, "lunge": 0.3},
-	{"windup": 0.16, "recover": 0.45, "damage": 85, "part": 1.4, "stagger": 40, "range": 3.2, "arc": 130, "lunge": 0.8},
-	{"windup": 0.16, "recover": 0.55, "damage": 135, "part": 1.6, "stagger": 70, "range": 3.4, "arc": 150, "lunge": 1.0},
-	{"windup": 0.16, "recover": 0.7, "damage": 210, "part": 1.8, "stagger": 110, "range": 3.8, "arc": 360, "lunge": 1.2},
+	{"windup": 0.18, "recover": 0.4, "damage": 56, "part": 0.96, "stagger": 20, "range": 3.0, "arc": 120, "lunge": 0.3},
+	{"windup": 0.16, "recover": 0.45, "damage": 106, "part": 1.12, "stagger": 40, "range": 3.2, "arc": 130, "lunge": 0.8},
+	{"windup": 0.16, "recover": 0.55, "damage": 169, "part": 1.28, "stagger": 70, "range": 3.4, "arc": 150, "lunge": 1.0},
+	{"windup": 0.16, "recover": 0.7, "damage": 262, "part": 1.44, "stagger": 110, "range": 3.8, "arc": 360, "lunge": 1.2},
 ]
