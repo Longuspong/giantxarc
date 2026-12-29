@@ -28,7 +28,7 @@ static func build_nest(rng: RandomNumberGenerator) -> Array:
 		var exits: Array = ["n", "e", "w", "s"].filter(func(d): return d != back)
 		var next: String = exits[rng.randi() % exits.size()] if i < 2 else ""
 		rooms.append({"name": "Nest · Tiefe %d" % (i + 1), "radius": 13.0 if i < 2 else 17.0, "ground": "8d8494",
-			"landmark": "", "pylons": rng.randi_range(1, 4), "back": back, "next": next, "enemy": "mini" if i < 2 else "alpha"})
+			"landmark": "", "pylons": rng.randi_range(1, 4), "back": back, "next": next, "enemy": "pack" if i < 2 else "alpha"})
 		if next != "":
 			back = {"n": "s", "s": "n", "e": "w", "w": "e"}[next]
 	return rooms

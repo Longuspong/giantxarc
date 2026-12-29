@@ -38,15 +38,18 @@ func _go(dir: String) -> void:
 
 func _fight() -> void:
 	var frames := 0
-	while game.boss and game.boss.state != "dead" and frames < 60 * 300:
+	while frames < 60 * 300:
+		var target = game.boss if game.boss and game.boss.state != "dead" else (game.critters[0] if game.critters else null)
+		if not target:
+			break
 		var p: Player = game.player
 		p.hp = p.max_hp
 		game.using_pad = true
-		var to: Vector3 = game.boss.position - p.position
+		var to: Vector3 = target.position - p.position
 		var side: Vector2 = Vector2(to.x, to.z).rotated(game.CAM_YAW).normalized()
 		for a in ["left", "right", "up", "down"]:
 			Input.action_release(a)
-		if to.length() > 3.6 * game.boss.size:
+		if to.length() > (3.6 * target.size if target is Boss else 1.8):
 			Input.action_press("right" if side.x > 0 else "left", abs(side.x))
 			Input.action_press("down" if side.y > 0 else "up", abs(side.y))
 		if frames % 8 == 0:
@@ -59,10 +62,10 @@ func _fight() -> void:
 		await physics_frame
 		frames += 1
 		if frames == 400:
-			await _shot("kampf_" + game.boss.variant)
+			await _shot("kampf")
 	for a in ["left", "right", "up", "down", "attack", "heavy"]:
 		Input.action_release(a)
-	_check("Sieg", not game.boss or game.boss.state == "dead")
+	_check("Sieg", (not game.boss or game.boss.state == "dead") and game.critters.is_empty())
 
 func _run() -> void:
 	game = load("res://main.tscn").instantiate()
@@ -72,6 +75,13 @@ func _run() -> void:
 	await _frames(10)
 	await _shot("zuhause")
 	_check("Start zuhause", game.room_id == "home" and game.boss == null)
+	game.giant.step = 1
+	await _go("n")
+	_check("Rudel ohne Giant", game.critters.size() >= 3 and game.boss == null)
+	await _frames(90)
+	await _shot("rudel")
+	await _fight()
+	await _go("s")
 	game.giant.step = 0
 	await _go("n")
 	_check("Schrottfeld mit Giant", game.room_id == "field" and game.boss.variant == "giant")
@@ -120,6 +130,16 @@ func _run() -> void:
 	game.giant.step = 0
 	await _go("n")
 	await _fight()
+	game.new_trip()
+	game.giant.step = 0
+	await _go("n")
+	game.player.position = Vector3(4, 0, 4)
+	Input.action_press("heavy")
+	await _frames(130)
+	_check("Hammer voll geladen", game.player.charge_level() == 3 and game.player.charge_label.visible)
+	await _shot("laden")
+	Input.action_release("heavy")
+	await _frames(60)
 	# Alpha-Dorn muss erreichbar sein: von vorn, nachdem der Kopf gebrochen ist.
 	var alpha := Boss.new()
 	alpha.game = game

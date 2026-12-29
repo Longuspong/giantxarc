@@ -7,6 +7,7 @@ const GIANT_STAY := 45.0
 const RESPAWN := 90.0
 
 var player: Player
+var critters: Array = []
 var boss: Boss
 var hud: Hud
 var touch: TouchControls
@@ -145,6 +146,7 @@ func _clear_all() -> void:
 	touch = null
 	player = null
 	boss = null
+	critters.clear()
 	world = null
 	order_active = false
 
@@ -156,6 +158,7 @@ func enter_room(id: String, depth: int, from_dir: String) -> void:
 	if world:
 		world.queue_free()
 	boss = null
+	critters.clear()
 	room_id = id
 	nest_depth = depth
 	room = nest[depth] if depth >= 0 else Rooms.WORLD[id]
@@ -261,8 +264,11 @@ func _spawn_enemy() -> void:
 	elif giant.dead <= 0.0 and Rooms.ROUTE[giant.step] == room_id:
 		variant = "giant"
 	elif room_id in ["field", "basin"]:
-		variant = "mini"
+		variant = "pack"
 	if variant == "":
+		return
+	if variant == "pack":
+		_spawn_pack()
 		return
 	boss = Boss.new()
 	boss.game = self
@@ -277,6 +283,29 @@ func _spawn_enemy() -> void:
 		if giant.hp > 0.0:
 			boss.hp = giant.hp
 	GameLog.add("gegner", {"art": variant})
+
+func _spawn_pack() -> void:
+	var count := rng.randi_range(3, 5)
+	for i in count:
+		var c := Critter.new()
+		c.game = self
+		var a := TAU * i / count + rng.randf()
+		c.position = Vector3(sin(a), 0, cos(a)) * rng.randf_range(3.0, 6.0)
+		# Nicht direkt am Eingang auftauchen.
+		if c.position.distance_to(player.position) < 5.0:
+			c.position = -c.position
+		world.add_child(c)
+		critters.append(c)
+	GameLog.add("gegner", {"art": "rudel", "anzahl": count})
+
+func critter_died(c: Critter) -> void:
+	critters.erase(c)
+	gain("Schrott", 1)
+	save.credits += 2
+	GameLog.add("sieg", {"gegner": "schrottling"})
+	if critters.is_empty() and nest_depth >= 0:
+		room["cleared"] = true
+	_store_save()
 
 func _store_giant() -> void:
 	if boss and is_instance_valid(boss):
@@ -344,18 +373,14 @@ func part_broken(b: Boss, id: String) -> void:
 
 func enemy_died(b: Boss) -> void:
 	GameLog.add("sieg", {"gegner": b.variant, "waffe": player.weapon, "leben": int(player.hp)})
-	if b.variant == "mini":
-		gain("Schrott", 2)
-		save.credits += 5
-	else:
-		gain("Schrott", 5)
-		gain("Alpha-Kern", 1)
-		save.credits += 20
-		if order_active:
-			order_active = false
-			save.credits += 60
-			popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +60", Kit.F10)
-			GameLog.add("auftrag_erfuellt", {"zeit": int(hunt_time)})
+	gain("Schrott", 5)
+	gain("Alpha-Kern", 1)
+	save.credits += 20
+	if order_active:
+		order_active = false
+		save.credits += 60
+		popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +60", Kit.F10)
+		GameLog.add("auftrag_erfuellt", {"zeit": int(hunt_time)})
 	if b.variant == "giant":
 		giant.dead = RESPAWN
 	if nest_depth >= 0:
@@ -669,10 +694,15 @@ func _move_camera(focus: Vector3) -> void:
 ## Maus: Richtung zum Zeiger. Touch/Pad: automatisch auf den nahen Boss.
 func aim_direction(p: Player) -> Vector3:
 	if use_touch or using_pad:
-		if not boss:
-			return Vector3.ZERO
-		var to := Kit.flat(boss.position - p.position)
-		return to.normalized() if to.length() < 7.5 else Vector3.ZERO
+		var best := Vector3.ZERO
+		var best_d := 7.5
+		for t in critters + ([boss] if boss and boss.state != "dead" else []):
+			var to := Kit.flat(t.position - p.position)
+			var d: float = to.length() - (t.radius if t is Boss else 0.0)
+			if d < best_d:
+				best_d = d
+				best = to.normalized()
+		return best
 	var mouse := get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP, 1.0).intersects_ray(cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))
 	return Vector3.ZERO if hit == null else Kit.flat(hit - p.position).normalized()

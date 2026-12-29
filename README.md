@@ -35,6 +35,7 @@ Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und
 Design und offene Punkte: [docs/design.md](docs/design.md).
 
 - **Welt:** Zuhause und 4 Räume, verbunden durch Tore. Nur ein Kompass (blauer Zeiger = Zuhause). Der Rammbock wandert; orange Spuren zeigen in den Nachbarraum, in dem er ist.
+- **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
 - **Nest:** taucht an einem von drei Plätzen auf, 3 Räume, am Ende der Alpha.
 - **Teile:** ◆ brechen (Hammer besser), ✂ abtrennen (Klingen besser). Du bekommst genau das Teil.
 - **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch.

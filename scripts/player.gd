@@ -33,6 +33,9 @@ var attack_done := false
 var combo := 0
 var combo_window := 0.0
 var charge := 0.0
+var shown_level := 0
+var charge_label: Label3D
+var hammer_head: MeshInstance3D
 var queued := ""
 var dodge_dir := Vector3.ZERO
 var knock := Vector3.ZERO
@@ -72,8 +75,21 @@ func _ready() -> void:
 			Kit.box(arms, Vector3(0.07, 0.2, 1.15), Kit.PHASE, Vector3(side * 0.55, 0, 0.9), 0.025, true)
 	else:
 		Kit.box(arms, Vector3(0.14, 0.14, 1.5), Kit.FRAME, Vector3(0.55, 0, 0.55))
-		Kit.box(arms, Vector3(0.85, 0.6, 0.55), Kit.STEEL, Vector3(0.55, 0, 1.4))
+		hammer_head = Kit.box(arms, Vector3(0.85, 0.6, 0.55), Kit.STEEL, Vector3(0.55, 0, 1.4))
 		Kit.box(arms, Vector3(0.87, 0.62, 0.14), Kit.F10, Vector3(0.55, 0, 1.4), 0.0)
+	# Ladebalken über dem Kopf, auch im Boss sichtbar.
+	charge_label = Label3D.new()
+	charge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	charge_label.no_depth_test = true
+	charge_label.render_priority = 2
+	charge_label.outline_render_priority = 1
+	charge_label.pixel_size = 0.009
+	charge_label.font_size = 96
+	charge_label.outline_size = 28
+	charge_label.outline_modulate = Kit.INK
+	charge_label.position.y = 3.3
+	charge_label.visible = false
+	add_child(charge_label)
 	charge_ring = Kit.sector(self, 0.95, 1.15, 360, Kit.F10)
 	charge_ring.position.y = 0.06
 	charge_ring.visible = false
@@ -202,6 +218,7 @@ func _start_action() -> void:
 		else:
 			state = "charge"
 			charge = 0.0
+			shown_level = 0
 			combo = 0
 
 func _start_attack(a: Dictionary) -> void:
@@ -234,12 +251,14 @@ func _resolve_attack() -> void:
 	if attack.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
-	if not game.boss:
-		return
 	var part: float = attack.part
 	if "chainsaw" in combos and hits % 4 == 3:
 		part *= 2.0
-	var hit: bool = game.boss.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger, weapon)
+	var hit := false
+	for c in game.critters.duplicate():
+		hit = c.take_hit(position, facing, attack.range, attack.arc, dmg) or hit
+	if game.boss:
+		hit = game.boss.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger, weapon) or hit
 	if not hit:
 		return
 	hits += 1
@@ -257,6 +276,8 @@ func _resolve_attack() -> void:
 func _fire_module() -> void:
 	module_cd = MODULE_COOLDOWN * (0.65 if "cell" in mods else 1.0)
 	game.ring(position, MODULE_RANGE, Kit.SHIELD)
+	for c in game.critters.duplicate():
+		c.take_hit(position, facing, MODULE_RANGE, 360, 30.0)
 	if game.boss:
 		game.boss.impulse(position, MODULE_RANGE, 90.0 if "shockwave" in combos else 0.0)
 
@@ -281,7 +302,29 @@ func damage(amount: float, from: Vector3, source := "") -> void:
 		body.position.y = 0.3
 		game.player_died()
 
+const CHARGE_COLORS := [Color("e9edf3"), Color("ffd21a"), Color("ff7a1a"), Color("ff2d2d")]
+
+func _show_charge() -> void:
+	var active := state == "charge"
+	charge_label.visible = active
+	if hammer_head:
+		var m: StandardMaterial3D = hammer_head.material_override
+		var level := charge_level() if active else 0
+		m.albedo_color = CHARGE_COLORS[level] if level > 0 else Kit.STEEL
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if level > 0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		hammer_head.scale = Vector3.ONE * (1.0 + 0.18 * level)
+	if not active:
+		return
+	var level := charge_level()
+	charge_label.text = "■".repeat(level) + "□".repeat(3 - level) + (" MAX" if level == 3 else "")
+	charge_label.modulate = CHARGE_COLORS[level]
+	if level > shown_level:
+		shown_level = level
+		game.ring(position, 1.4 + 0.5 * level, CHARGE_COLORS[level])
+		game.vibrate(20 + 15 * level)
+
 func _animate(_delta: float) -> void:
+	_show_charge()
 	rotation.y = Kit.yaw(facing)
 	body.rotation = Vector3.ZERO
 	arms.rotation = Vector3.ZERO
@@ -301,7 +344,7 @@ func _animate(_delta: float) -> void:
 			var level := charge_level()
 			charge_ring.visible = true
 			charge_ring.scale = Vector3.ONE * (1.0 + 0.25 * level)
-			charge_ring.material_override.albedo_color = [Kit.CHROME, Kit.F10, Kit.ENEMY, Kit.DANGER][level]
+			charge_ring.material_override.albedo_color = CHARGE_COLORS[level]
 		"repair":
 			body.position.y = -0.2
 			return

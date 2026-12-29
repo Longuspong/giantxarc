@@ -136,6 +136,13 @@ func _draw() -> void:
 			fill = Color(0.6, 0.57, 0.5, 0.55)
 		if held.values().has(b.action):
 			fill = Color(Kit.F10, 0.95)
+		var charging: bool = b.action == "heavy" and p.state == "charge"
+		if charging:
+			label = "STUFE %d" % p.charge_level()
+			var full: float = Weapons.HAMMER_CHARGE_TIMES[3]
+			# Ring außen um den Knopf, damit der Daumen ihn nicht verdeckt.
+			draw_arc(c, b.r + 14, -PI / 2, -PI / 2 + TAU * min(1.0, p.charge / full), 48, Kit.INK, 20.0)
+			draw_arc(c, b.r + 14, -PI / 2, -PI / 2 + TAU * min(1.0, p.charge / full), 48, Player.CHARGE_COLORS[p.charge_level()], 14.0)
 		draw_circle(c, b.r, fill)
 		draw_arc(c, b.r, 0, TAU, 9, Kit.INK, 3.0)
 		_text(c, label, 20)

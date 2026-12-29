@@ -4,7 +4,6 @@ extends Node3D
 ## angesagte Angriffe, Overclock unter 40 %.
 
 const VARIANTS := {
-	"mini": {"name": "Jungbock", "size": 0.55, "hp": 700.0, "damage": 0.45},
 	"giant": {"name": "Rammbock", "size": 1.0, "hp": 5500.0, "damage": 1.0},
 	"alpha": {"name": "Alpha-Rammbock", "size": 1.2, "hp": 8500.0, "damage": 1.3},
 }
@@ -103,8 +102,7 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 	var best_d := INF
 	var targets := {"body": [position, radius]}
 	for id in parts:
-		if variant != "mini":
-			targets[id] = [_to_world(parts[id].offset), 0.9 * size]
+		targets[id] = [_to_world(parts[id].offset), 0.9 * size]
 	for id in targets:
 		var to: Vector3 = Kit.flat(targets[id][0] - from)
 		var d: float = to.length() - targets[id][1]
@@ -180,7 +178,7 @@ func knock_down(time: float, text: String) -> void:
 func impulse(from: Vector3, reach: float, part_damage := 0.0) -> void:
 	if state == "dead" or Kit.flat(from - position).length() > reach + radius:
 		return
-	if part_damage > 0.0 and variant != "mini":
+	if part_damage > 0.0:
 		for id in parts:
 			if parts[id].hp > 0.0:
 				parts[id].hp -= part_damage
@@ -211,7 +209,7 @@ func _physics_process(delta: float) -> void:
 	core.material_override.albedo_color = Color.WHITE if flash > 0.0 else (Kit.DANGER if overclock else Kit.ENEMY)
 	if game.over:
 		return
-	if not overclock and hp < max_hp * 0.4 and variant != "mini":
+	if not overclock and hp < max_hp * 0.4:
 		overclock = true
 		game.popup(position, "OVERCLOCK!", Kit.DANGER)
 		game.shake(0.5)
@@ -288,8 +286,6 @@ func _choose_attack(to: Vector3) -> void:
 		options.append("mortar")
 	if options.size() > 1:
 		options = options.filter(func(a): return a != last_attack) if options.any(func(a): return a != last_attack) else options
-	if variant == "mini":
-		options = ["bite", "slam", "charge"] if d < 5.5 else ["charge"]
 	begin_attack(options[rng.randi() % options.size()])
 
 func begin_attack(id: String) -> void:

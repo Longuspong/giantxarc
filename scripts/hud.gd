@@ -47,7 +47,7 @@ func _draw() -> void:
 		_text(Vector2(bx + bw * 0.5, 34), b.VARIANTS[b.variant].name + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
 		_bar(Rect2(bx, 44, bw, 20), b.hp / b.max_hp, Kit.ENEMY)
 		_bar(Rect2(bx, 70, bw, 8), b.stagger / Boss.STAGGER_MAX, Kit.SHIELD)
-	if b and b.variant != "mini":
+	if b:
 		_plate(Rect2(right - 262, 10, 250, 10 + 30 * b.parts.size()))
 		var y := 36.0
 		for id in b.parts:

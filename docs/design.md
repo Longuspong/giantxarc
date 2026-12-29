@@ -33,7 +33,8 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - Je Welt ist ein ARC **heimisch** [FEST].
 - **Nester** [FEST]: einziger prozeduraler Teil. Tauchen zufällig an dafür vorgesehenen Plätzen auf und führen
   zu Ressourcen und zum **Alpha** des heimischen Giants (stärker, mehr Beute).
-- **Mini-Versionen** des heimischen Giants streifen über die Karte und geben nur gewöhnliche Ressourcen [FEST].
+- **Kleinvieh** streift in Rudeln über die Karte und gibt nur gewöhnliche Ressourcen [FEST]: kleine Monster wie in Dauntless,
+  keine Miniboss-Kämpfe; dem heimischen Giant ähnlich, aber mit eigener Form.
 - **Aufträge** dauern 10–15 Minuten, wenn man den Weg kennt; länger farmen oder ohne Auftrag erkunden geht [FEST].
 
 ## Ressourcen
@@ -48,7 +49,7 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - 3 Aufträge und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher
 
 ## Prototyp 2 [VORSCHLAG]
-5 feste Räume, 1 prozedurales Nest, Kompass, Rammbock mit Mini und Alpha, Brechen/Abtrennen,
+5 feste Räume, 1 prozedurales Nest, Kompass, Rammbock mit Alpha, Kleinvieh, Brechen/Abtrennen,
 1 Auftrag und freies Erkunden, wenige Rezepte, 1 versteckte Kombination, Zerlegen, Log-Export.
 
 | Testfrage | Messung im Log |
