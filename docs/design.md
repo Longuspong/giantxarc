@@ -29,6 +29,9 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 
 ## Welt
 - **Semi-offen** [FEST]: größere Räume, durch Gänge verbunden; nur der aktuelle Raum wird gerendert.
+  Umsetzung: Räume liegen an echten Orten, Gänge sind begehbar, die Farben gehen ineinander über. Gegner sind nur im
+  aktuellen und im nächstgelegenen Raum aktiv. Eine Blende gibt es nur bei Nest und Heimkehr.
+- Röhrenwerk (schließt den Rundweg) und Frachterwrack (Sackgasse) als zusätzliche Gebiete [VORSCHLAG].
 - Giants haben Routen bzw. Vorkommen auf verschiedenen Feldern der Karte [FEST].
 - Je Welt ist ein ARC **heimisch** [FEST].
 - **Nester** [FEST]: einziger prozeduraler Teil. Tauchen zufällig an dafür vorgesehenen Plätzen auf und führen
@@ -49,7 +52,7 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - 3 Aufträge und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher
 
 ## Prototyp 2 [VORSCHLAG]
-5 feste Räume, 1 prozedurales Nest, Kompass, Rammbock mit Alpha, Kleinvieh, Brechen/Abtrennen,
+7 feste Räume, 1 prozedurales Nest, Kompass, Rammbock mit Alpha, Kleinvieh, Brechen/Abtrennen,
 1 Auftrag und freies Erkunden, wenige Rezepte, 1 versteckte Kombination, Zerlegen, Log-Export.
 
 | Testfrage | Messung im Log |

@@ -207,8 +207,12 @@ func _part_nest(w: World) -> void:
 	await _walk(w.rooms.grove.nest_pos + Kit.flat(w.rooms.grove.center - w.rooms.grove.nest_pos).normalized() * 4.0)
 	await _shot("nestplatz")
 	await _walk(w.rooms.grove.nest_pos, 1.6)
-	await _frames(12)
+	await _frames(15)
 	await _shot("blende")
+	while not w.in_nest():
+		await physics_frame
+	await _frames(8)
+	await _shot("blende_auf")
 	await _wait_travel()
 	_check("Im Nest", w.in_nest() and w.depth() == 0)
 	max_step = 0.0
