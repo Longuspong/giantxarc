@@ -114,6 +114,9 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 			continue
 		# Teile haben Vorrang vor dem Körper.
 		var score: float = d + (0.8 if id == "body" else 0.0)
+		# Heile Teile zählen vor offenen Stellen, sonst verdeckt der Kopf den Dorn.
+		if id != "body" and parts[id].hp <= 0.0:
+			score += 10.0 if _any_intact_in_reach(targets, id, from, dir, reach, arc) else 0.0
 		if score < best_d:
 			best_d = score
 			best = id
@@ -425,3 +428,12 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 
 func _hurt(amount: float, from: Vector3, source: String) -> void:
 	game.player.damage(roundf(amount * VARIANTS[variant].damage), from, source)
+
+func _any_intact_in_reach(targets: Dictionary, skip: String, from: Vector3, dir: Vector3, reach: float, arc: float) -> bool:
+	for id in targets:
+		if id == skip or id == "body" or parts[id].hp <= 0.0:
+			continue
+		var to: Vector3 = Kit.flat(targets[id][0] - from)
+		if to.length() - targets[id][1] <= reach and (arc >= 360 or to.length() <= targets[id][1] or dir.angle_to(to) <= deg_to_rad(arc * 0.5)):
+			return true
+	return false

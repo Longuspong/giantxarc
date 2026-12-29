@@ -120,6 +120,17 @@ func _run() -> void:
 	game.giant.step = 0
 	await _go("n")
 	await _fight()
+	# Alpha-Dorn muss erreichbar sein: von vorn, nachdem der Kopf gebrochen ist.
+	var alpha := Boss.new()
+	alpha.game = game
+	alpha.variant = "alpha"
+	game.world.add_child(alpha)
+	alpha.set_physics_process(false)
+	alpha._break("head", true)
+	var front := Vector3(0, 0, 4.5)
+	alpha.take_hit(front, Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0, "hammer")
+	_check("Alpha-Dorn treffbar", alpha.parts.spike.hp < 450.0)
+	alpha.queue_free()
 	_check("Log hat Einträge", GameLog.export_text().contains("kombi_entdeckt"))
 	if old_save == "":
 		DirAccess.remove_absolute("user://save2.json")
