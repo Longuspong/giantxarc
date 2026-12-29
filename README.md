@@ -1,26 +1,34 @@
 # xARC Jagd (Prototyp)
 
-Jagd-Actionspiel im xARC-Setting ([SOFI](https://github.com/Longuspong/SOFI)), vom Ablauf her an das frühere Dauntless angelehnt. Godot 4.4, Iso-Ansicht, Querformat.
+Jagd-Actionspiel im xARC-Setting ([SOFI](https://github.com/Longuspong/SOFI)), vom Ablauf her an das frühere Dauntless angelehnt. Android-App im Querformat, Godot 4.4, Iso-Ansicht.
 
 Du spielst den Monarc und jagst **Rammbock**, einen verwilderten Alpha-ARC.
 
-## Starten
+## Steuerung (Android)
 
-Godot 4.4 öffnen → *Importieren* → `project.godot` → **F5**.
+| Bedienung | Wirkung |
+|---|---|
+| Linke Bildschirmhälfte ziehen | Laufen (der Stick entsteht unter dem Daumen) |
+| SCHLAG (halten = Kombo) | Leichter Angriff |
+| SCHWER | Schwerer Angriff; beim Hammer halten zum Aufladen |
+| DASH | Ausweichen (unverwundbar) in Stickrichtung |
+| IMPULS | Rebond-Impuls |
+| KIT | Reparatur-Kit |
+| Pause-Knopf oder Android-Zurück | Pause |
 
-## Steuerung
+Nah am Boss richten sich Angriffe automatisch auf ihn.
 
-| Aktion | Tastatur/Maus | Gamepad | Touch |
-|---|---|---|---|
-| Laufen | WASD / Pfeile | linker Stick | Stick links |
-| Leichter Angriff | LMB / J | X | SCHLAG |
-| Schwerer Angriff | RMB / K | Y | SCHWER |
-| Ausweichen (unverwundbar) | Leertaste | A | DASH |
-| Rebond-Impuls | Q | RB | IMPULS |
-| Reparatur-Kit | E | B | KIT |
-| Zurück ins Lager | Esc | Start | – |
+Zum Testen am PC (`godot -- --touch` zeigt die Touch-Knöpfe): WASD, LMB/RMB (oder J/K), Leertaste, Q, E, Esc. Gamepad geht auch.
 
-Mit der Maus wird gezielt; mit Touch und Gamepad richtet sich der Angriff auf den Boss, wenn er nah ist. Touch-Knöpfe erscheinen auf Touchgeräten oder mit `godot -- --touch`.
+## APK bauen
+
+Godot 4.4.1 mit Export-Vorlagen, Android-SDK (Build-Tools 34) und JDK. Pfade in den Editor-Einstellungen setzen, dann *Projekt → Exportieren → Android* oder:
+
+```
+godot --headless --export-release Android build/xarc-jagd.apk
+```
+
+Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
 ## Was drin ist
 

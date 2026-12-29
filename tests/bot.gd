@@ -79,11 +79,52 @@ func _run() -> void:
 	game.start_hunt("hammer")
 	await _frames(60)
 	await _shot("touch")
+	failed = not await _touch_test(game) or failed
 	game.show_camp()
 	game.save = before
 	game._store_save()
 	await _frames(5)
 	quit(1 if failed else 0)
+
+func _finger(index: int, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = root.get_final_transform() * pos
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+## Zwei Finger gleichzeitig: Stick ziehen und zuschlagen, dann Pause/Zurück.
+func _touch_test(game) -> bool:
+	var t = game.touch
+	var ok := true
+	var start: Vector3 = game.player.position
+	_finger(0, Vector2(200, 500), true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = root.get_final_transform() * Vector2(290, 500)
+	Input.parse_input_event(drag)
+	await _frames(20)
+	ok = _check("Stick bewegt", game.player.position.distance_to(start) > 0.5) and ok
+	_finger(1, t._center(t.BUTTONS[0]), true)
+	await _frames(3)
+	ok = _check("Zweiter Finger greift an", game.player.state == "attack" and t.stick.x > 0.9) and ok
+	_finger(1, t._center(t.BUTTONS[0]), false)
+	_finger(0, Vector2(290, 500), false)
+	await _frames(3)
+	ok = _check("Losgelassen", t.stick == Vector2.ZERO and not Input.is_action_pressed("attack")) and ok
+	_finger(0, t._pause_center(), true)
+	_finger(0, t._pause_center(), false)
+	await process_frame
+	await process_frame
+	ok = _check("Pause-Knopf", paused) and ok
+	await _shot("pause")
+	game.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	ok = _check("Zurück-Taste setzt fort", not paused) and ok
+	return ok
+
+func _check(what: String, value: bool) -> bool:
+	print("%s: %s" % [what, "ok" if value else "FEHLER"])
+	return value
 
 func _frames(n: int) -> void:
 	for i in n:

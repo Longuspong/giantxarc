@@ -27,7 +27,9 @@ var save := {"materials": {}, "levels": {"blades": 0, "hammer": 0}}
 func _ready() -> void:
 	_setup_input()
 	_load_save()
-	use_touch = DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch")
+	use_touch = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch")
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().quit_on_go_back = false
 	_setup_stage()
 	ui = CanvasLayer.new()
 	add_child(ui)
@@ -83,6 +85,7 @@ func _build_arena() -> void:
 	if world:
 		world.queue_free()
 	world = Node3D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	pylons.clear()
 	Kit.cyl(world, ARENA_RADIUS + 0.8, 1.0, Kit.GROUND, Vector3(0, -0.5, 0), 32, 0.12)
@@ -127,7 +130,11 @@ func start_hunt(weapon: String) -> void:
 	ui.add_child(hud)
 	if use_touch:
 		touch = TouchControls.new()
+		touch.game = self
+		touch.process_mode = Node.PROCESS_MODE_PAUSABLE
+		touch.pause_pressed.connect(pause)
 		ui.add_child(touch)
+	cam.size = 15.0 if use_touch else 18.0
 	hunt_time = 0.0
 	hunt_id += 1
 	over = false
@@ -135,6 +142,7 @@ func start_hunt(weapon: String) -> void:
 func _clear_hunt() -> void:
 	over = true
 	Engine.time_scale = 1.0
+	get_tree().paused = false
 	if boss:
 		boss._clear_telegraphs()
 	for n in [menu, hud, touch]:
@@ -237,7 +245,8 @@ func _label(parent: Node, text: String, size_px: int) -> Label:
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size.y = 52
+	b.custom_minimum_size = Vector2(320, 72 if use_touch else 52)
+	b.add_theme_font_size_override("font_size", 24)
 	b.pressed.connect(action, CONNECT_DEFERRED)
 	parent.add_child(b)
 	if not use_touch and parent.get_viewport().gui_get_focus_owner() == null:
@@ -259,6 +268,45 @@ func _store_save() -> void:
 	if f:
 		f.store_string(JSON.stringify(save))
 
+# ---------------------------------------------------------------- Pause
+
+func pause() -> void:
+	if over or get_tree().paused:
+		return
+	if touch:
+		touch.release_all()
+		touch.visible = false
+	get_tree().paused = true
+	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
+	_button(box, "Weiter", resume)
+	_button(box, "Zurück ins Lager", show_camp)
+
+func resume() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+	if touch:
+		touch.visible = true
+	get_tree().paused = false
+
+## Android-Zurück und Wechsel in den Hintergrund.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if get_tree().paused:
+			resume()
+		elif not over:
+			pause()
+		elif boss:
+			show_camp()
+		else:
+			get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		pause()
+
+func vibrate(ms: int) -> void:
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
 # ---------------------------------------------------------------- Laufend
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -275,15 +323,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				Input.action_release(action)
 	if event.is_action_pressed("camp") and boss:
-		show_camp()
+		if get_tree().paused:
+			resume()
+		elif over:
+			show_camp()
+		else:
+			pause()
 
 func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
 	if not over:
 		hunt_time += delta
 	shake_amount = max(0.0, shake_amount - delta * 1.8)
 	var focus := Vector3.ZERO
 	if player and boss:
-		focus = player.position.lerp(boss.position, 0.35)
+		focus = player.position.lerp(boss.position, 0.45 if use_touch else 0.35)
 	_move_camera(focus)
 
 func _move_camera(focus: Vector3) -> void:

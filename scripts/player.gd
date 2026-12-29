@@ -87,7 +87,8 @@ func _physics_process(delta: float) -> void:
 	var move := _move_input()
 	var speed_mult := 1.3 if overdrive > 0.0 else 1.0
 
-	if Input.is_action_just_pressed("attack"):
+	# Am Touchscreen: Knopf halten führt die Kombo fort.
+	if Input.is_action_just_pressed("attack") or (game.use_touch and Input.is_action_pressed("attack")):
 		queued = "attack"
 	if Input.is_action_just_pressed("heavy"):
 		queued = "heavy"
@@ -241,6 +242,7 @@ func _resolve_attack() -> void:
 		if attack.get("loads", false):
 			meter = min(3.0, meter + 1.0)
 		game.hitstop(0.09)
+		game.vibrate(35)
 		game.shake(0.2)
 
 func _fire_module() -> void:
@@ -254,6 +256,7 @@ func damage(amount: float, from: Vector3) -> void:
 	hp -= amount
 	game.popup(position, "-%d" % amount, Kit.DANGER)
 	game.shake(0.3)
+	game.vibrate(80)
 	charge_ring.visible = false
 	queued = ""
 	knock = Kit.flat(position - from).normalized() * 11.0

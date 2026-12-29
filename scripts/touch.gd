@@ -1,18 +1,26 @@
 class_name TouchControls
 extends Control
-## Querformat-Touch: links virtueller Stick, rechts Aktionsknöpfe.
+## Touch-Steuerung (Querformat, Mehrfinger): schwebender Stick links,
+## Aktionsknöpfe rechts, Pause oben. Hält Abstand zu Notch und Rundungen.
 
+signal pause_pressed
+
+const STICK_RADIUS := 90.0
+const STICK_DEADZONE := 0.18
+
+var game
 var stick := Vector2.ZERO
 var stick_finger := -1
 var stick_origin := Vector2.ZERO
-var held := {}  # finger -> action
+var held := {}  # Finger -> Aktion
 
+## "off" = Abstand der Knopfmitte von der rechten unteren Ecke.
 const BUTTONS := [
-	{"action": "attack", "label": "SCHLAG", "off": Vector2(150, 140), "r": 82.0},
-	{"action": "heavy", "label": "SCHWER", "off": Vector2(330, 110), "r": 66.0},
-	{"action": "dodge", "label": "DASH", "off": Vector2(120, 320), "r": 66.0},
-	{"action": "module", "label": "IMPULS", "off": Vector2(290, 280), "r": 52.0},
-	{"action": "repair", "label": "KIT", "off": Vector2(440, 230), "r": 46.0},
+	{"action": "attack", "label": "SCHLAG", "off": Vector2(135, 130), "r": 84.0},
+	{"action": "heavy", "label": "SCHWER", "off": Vector2(320, 100), "r": 68.0},
+	{"action": "dodge", "label": "DASH", "off": Vector2(110, 310), "r": 68.0},
+	{"action": "module", "label": "IMPULS", "off": Vector2(280, 260), "r": 58.0},
+	{"action": "repair", "label": "KIT", "off": Vector2(430, 215), "r": 50.0},
 ]
 
 func _ready() -> void:
@@ -20,45 +28,123 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _exit_tree() -> void:
+	release_all()
+
+func _notification(what: int) -> void:
+	# App im Hintergrund: keine hängenden Finger.
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		release_all()
+
+func release_all() -> void:
 	for a in held.values():
 		Input.action_release(a)
+	held.clear()
+	stick_finger = -1
+	stick = Vector2.ZERO
+
+## Ränder (links, rechts, unten), die das Gerät verdeckt, in Spielkoordinaten.
+func margins() -> Vector3:
+	if not OS.has_feature("mobile"):
+		return Vector3.ZERO
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var k := size.x / screen.x
+	return Vector3(max(0.0, safe.position.x), max(0.0, screen.x - safe.end.x), max(0.0, screen.y - safe.end.y)) * k
 
 func _center(b: Dictionary) -> Vector2:
-	return size - b.off
+	var m := margins()
+	return size - b.off - Vector2(m.y, m.z)
+
+func _pause_center() -> Vector2:
+	return Vector2(size.x - margins().y - 310.0, 48.0)
+
+func _button_at(pos: Vector2) -> String:
+	var best := ""
+	var best_d := 1.0e9
+	for b in BUTTONS:
+		# Etwas größere Trefferfläche als gezeichnet.
+		var d: float = pos.distance_to(_center(b)) - b.r
+		if d <= 16.0 and d < best_d:
+			best_d = d
+			best = b.action
+	return best
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var pos: Vector2 = make_input_local(event).position
 		if event.pressed:
-			for b in BUTTONS:
-				if pos.distance_to(_center(b)) <= b.r:
-					held[event.index] = b.action
-					Input.action_press(b.action)
-					return
-			if pos.x < size.x * 0.45:
+			if pos.distance_to(_pause_center()) <= 46.0:
+				pause_pressed.emit()
+				return
+			var action := _button_at(pos)
+			if action != "":
+				held[event.index] = action
+				Input.action_press(action)
+			elif pos.x < size.x * 0.5:
 				stick_finger = event.index
 				stick_origin = pos
 		else:
 			if held.has(event.index):
-				Input.action_release(held[event.index])
+				var a: String = held[event.index]
 				held.erase(event.index)
+				if not held.values().has(a):
+					Input.action_release(a)
 			if event.index == stick_finger:
 				stick_finger = -1
 				stick = Vector2.ZERO
 	elif event is InputEventScreenDrag and event.index == stick_finger:
-		stick = ((make_input_local(event).position - stick_origin) / 80.0).limit_length(1.0)
+		var pos: Vector2 = make_input_local(event).position
+		var pull := pos - stick_origin
+		# Stick zieht nach, wenn der Daumen wegrutscht.
+		if pull.length() > STICK_RADIUS:
+			stick_origin = pos - pull.limit_length(STICK_RADIUS)
+		var v := ((pos - stick_origin) / STICK_RADIUS).limit_length(1.0)
+		stick = v if v.length() > STICK_DEADZONE else Vector2.ZERO
 
 func _process(_delta: float) -> void:
 	queue_redraw()
 
-func _draw() -> void:
+func _text(center: Vector2, text: String, size_px: int) -> void:
 	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	draw_string(font, center + Vector2(-w * 0.5, size_px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Kit.INK)
+
+func _draw() -> void:
+	var p: Player = game.player
+	if not p:
+		return
 	for b in BUTTONS:
 		var c := _center(b)
-		draw_circle(c, b.r, Color(1, 0.99, 0.96, 0.75 if not held.values().has(b.action) else 1.0))
-		draw_arc(c, b.r, 0, TAU, 8 + 1, Kit.INK, 3.0)
-		var tw := font.get_string_size(b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		draw_string(font, c + Vector2(-tw * 0.5, 6), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Kit.INK)
-	var o := stick_origin if stick_finger >= 0 else Vector2(170, size.y - 170)
-	draw_arc(o, 90, 0, TAU, 9, Color(Kit.INK, 0.5), 3.0)
-	draw_circle(o + stick * 60.0, 36, Color(Kit.PLAYER, 0.7))
+		var label: String = b.label
+		var ready := true
+		var fill := Color(1, 0.99, 0.96, 0.7)
+		match b.action:
+			"dodge":
+				ready = p.stamina >= Player.DODGE_COST
+			"module":
+				ready = p.module_cd <= 0.0
+				if not ready:
+					label = "%d s" % ceil(p.module_cd)
+			"repair":
+				ready = p.repairs > 0
+				label = "KIT %d" % p.repairs
+			"heavy":
+				if p.weapon == "blades" and p.meter >= 100.0:
+					label = "ÜBERLADEN"
+					fill = Color(Kit.PHASE, 0.9)
+		if not ready:
+			fill = Color(0.6, 0.57, 0.5, 0.55)
+		if held.values().has(b.action):
+			fill = Color(Kit.F10, 0.95)
+		draw_circle(c, b.r, fill)
+		draw_arc(c, b.r, 0, TAU, 9, Kit.INK, 3.0)
+		_text(c, label, 20)
+	var pc := _pause_center()
+	draw_circle(pc, 34, Color(1, 0.99, 0.96, 0.85))
+	draw_arc(pc, 34, 0, TAU, 9, Kit.INK, 3.0)
+	for x in [-9.0, 9.0]:
+		draw_rect(Rect2(pc + Vector2(x - 4, -13), Vector2(8, 26)), Kit.INK)
+	var m := margins()
+	var o := stick_origin if stick_finger >= 0 else Vector2(180 + m.x, size.y - 170 - m.z)
+	draw_arc(o, STICK_RADIUS, 0, TAU, 9, Color(Kit.INK, 0.5), 3.0)
+	draw_circle(o + stick * (STICK_RADIUS - 25.0), 40, Color(Kit.PLAYER, 0.75))
