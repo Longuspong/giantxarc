@@ -26,7 +26,7 @@ var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "hammer": 0
 	"owned": [], "slots": {"blades": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"]}
 var room: Room:
 	get: return world.room
-var order_active := false
+var order := {}             # laufender Auftrag, siehe orders.gd
 var rng := RandomNumberGenerator.new()
 var fps_timer := 0.0
 var home_button: Button
@@ -42,7 +42,7 @@ func _ready() -> void:
 	_setup_input()
 	_load_save()
 	rng.randomize()
-	GameLog.add("start", {"waffe": save.weapon})
+	GameLog.add("start", {"version": GameLog.version(), "waffe": save.weapon, "stufe": save.levels[save.weapon]})
 	use_touch = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().quit_on_go_back = false
@@ -125,7 +125,7 @@ func new_trip() -> void:
 	player.position = world.rooms.home.center + Room.to_world(Vector2(1.5, -2.0))
 	world.add_child(player)
 	world.start_trip()
-	GameLog.add("ausflug", {"nest": world.nest_spot, "giant": Rooms.ROUTE[world.giant.step]})
+	GameLog.add("ausflug", {"nest": world.nest_spot, "giants": world.whereabouts()})
 	hud = Hud.new()
 	hud.game = self
 	ui.add_child(hud)
@@ -152,7 +152,7 @@ func _clear_all() -> void:
 	hud = null
 	touch = null
 	player = null
-	order_active = false
+	order = {}
 
 ## Ortswechsel hinter der Blende. into = Loch oder Lichtschacht, in dem man verschwindet.
 func travel(into: Vector3, action: Callable) -> void:
@@ -184,6 +184,7 @@ func travel_home() -> void:
 
 func room_entered(r: Room) -> void:
 	GameLog.add("raum", {"id": r.id})
+	order_event("room", {"id": r.id})
 	var fresh: bool = not r.id in save.visited and r.data.biome != "nest"
 	if fresh:
 		save.visited.append(r.id)
@@ -203,17 +204,10 @@ func critter_died(c: Critter) -> void:
 	gain("Schrott", 1)
 	save.credits += 2
 	GameLog.add("sieg", {"gegner": "schrottling"})
+	order_event("critter", {})
 	_store_save()
 
 # ---------------------------------------------------------------- Beute und Ereignisse
-
-func part_factor(weapon: String, kind: String) -> float:
-	var f: float = Items.AFFINITY[weapon][kind]
-	if kind == "sever" and "saw" in player.mods:
-		f += 0.4
-	if kind == "break" and "ram" in player.mods:
-		f += 0.4
-	return f
 
 func gain(item: String, count: int) -> void:
 	save.materials[item] = save.materials.get(item, 0) + count
@@ -222,24 +216,36 @@ func gain(item: String, count: int) -> void:
 
 ## Deterministisch: genau das gebrochene Teil, sofort und sicher.
 func part_broken(b: Boss, id: String) -> void:
-	GameLog.add("teil", {"teil": id, "gegner": b.variant, "waffe": player.weapon, "zeit": int(hunt_time)})
+	GameLog.add("teil", {"teil": id, "gegner": b.tag(), "waffe": player.weapon, "zeit": int(hunt_time)})
 	gain(b.parts[id].drop, 1)
+	order_event("part", {"giant": b.id, "alpha": b.alpha, "part": id, "item": b.parts[id].drop})
 
 func enemy_died(b: Boss) -> void:
-	GameLog.add("sieg", {"gegner": b.variant, "waffe": player.weapon, "leben": int(player.hp)})
-	gain("Schrott", 5)
-	gain("Alpha-Kern", 1)
-	save.credits += 20
-	if order_active:
-		order_active = false
-		save.credits += 60
-		popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +60", Kit.F10)
-		GameLog.add("auftrag_erfuellt", {"zeit": int(hunt_time)})
+	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp)})
+	for item in b.def.loot:
+		gain(item, b.def.loot[item])
+	save.credits += b.def.credits
+	order_event("kill", {"giant": b.id, "alpha": b.alpha})
 	world.boss_died(b)
 	_store_save()
 
+func order_event(event: String, data: Dictionary) -> void:
+	if order.is_empty():
+		return
+	var id: String = order.id
+	match Orders.feed(order, event, data):
+		"step":
+			show_title("Etappe geschafft", Orders.text(order))
+			GameLog.add("etappe", {"auftrag": id, "nummer": order.step, "zeit": int(hunt_time)})
+		"done":
+			order = {}
+			save.credits += Orders.DEFS[id].credits
+			popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +%d" % Orders.DEFS[id].credits, Kit.F10)
+			GameLog.add("auftrag_erfuellt", {"auftrag": id, "zeit": int(hunt_time)})
+			_store_save()
+
 func player_died() -> void:
-	GameLog.add("tod", {"raum": room.data.name, "gegner": boss.variant if boss else ""})
+	GameLog.add("tod", {"raum": room.data.name, "gegner": boss.tag() if boss else "", "waffe": player.weapon})
 	over = true
 	var trip := player
 	await get_tree().create_timer(1.4).timeout
@@ -252,17 +258,13 @@ func player_died() -> void:
 
 func _equip() -> void:
 	player.weapon = save.weapon
-	player.mods = save.slots[save.weapon]
-	player.combos = _active_combos(player.mods)
-	player.damage_mult = (1.0 + 0.08 * save.levels[save.weapon]) * (1.15 if "spike" in player.mods else 1.0)
-	player.max_hp = 130.0 if "armor" in save.owned else 100.0
-
-func _active_combos(mods: Array) -> Array:
-	return Items.COMBOS.keys().filter(func(c): return Items.COMBOS[c].needs.all(func(m): return m in mods))
+	var mods: Array = save.slots[save.weapon]
+	player.stats = Items.stats(save.weapon, save.levels[save.weapon], mods, Items.active_combos(mods), save.owned)
+	player.max_hp = player.stats.hp
 
 ## Nach Umbauten die Spielfigur neu aufbauen (Waffe kann wechseln).
 func _refit() -> void:
-	for c in _active_combos(save.slots[save.weapon]):
+	for c in Items.active_combos(save.slots[save.weapon]):
 		if not c in save.found:
 			save.found.append(c)
 			GameLog.add("kombi_entdeckt", {"id": c})
@@ -299,10 +301,15 @@ func open_home() -> void:
 	var w: String = save.weapon
 	var level: int = save.levels[w]
 	_label(left, "%s +%d · Module %d/%d" % [Weapons.DEFS[w].name, level, save.slots[w].size(), Items.SLOTS], 22)
+	var grade := func(kind): return "stark" if player.stats[kind] >= 1.0 else ("mittel" if player.stats[kind] >= 0.5 else "schwach")
+	_label(left, "◆ brechen: %s · ✂ abtrennen: %s" % [grade.call("break"), grade.call("sever")], 15)
 	_button(left, "Waffe wechseln", _swap_weapon)
 	var up := _button(left, "Aufwerten (%d Schrott)" % Items.upgrade_cost(level).Schrott if level < Items.UPGRADE_MAX else "Maximal", _upgrade)
 	up.disabled = level >= Items.UPGRADE_MAX or not _can_pay(Items.upgrade_cost(level))
-	_button(left, "Auftrag läuft" if order_active else "Auftrag annehmen (+60)", _accept_order).disabled = order_active
+	for id in Orders.DEFS:
+		var o: Dictionary = Orders.DEFS[id]
+		var active: bool = order.get("id", "") == id
+		_button(left, "Auftrag läuft" if active else "Auftrag: %s (+%d)" % [o.name, o.credits], _accept_order.bind(id)).disabled = not order.is_empty()
 	_button(left, "Log kopieren", _copy_log)
 	var names := Items.COMBOS.keys().map(func(c): return "%s: %s" % [Items.COMBOS[c].name, Items.COMBOS[c].desc] if c in save.found else "???")
 	var codex := _label(left, "Logbuch\n" + "\n".join(names), 15)
@@ -385,10 +392,10 @@ func _upgrade() -> void:
 	_refit()
 	open_home()
 
-func _accept_order() -> void:
-	order_active = true
+func _accept_order(id: String) -> void:
+	order = Orders.begin(id)
 	hunt_time = 0.0
-	GameLog.add("auftrag")
+	GameLog.add("auftrag", {"auftrag": id})
 	open_home()
 
 func _copy_log() -> void:
@@ -444,7 +451,11 @@ func _load_save() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 	if data is Dictionary:
 		for k in save:
-			if data.has(k):
+			if not data.has(k):
+				continue
+			if save[k] is Dictionary:  # neue Einträge späterer Versionen behalten ihre Vorgabe
+				save[k].merge(data[k], true)
+			else:
 				save[k] = data[k]
 		for k in save.materials:
 			save.materials[k] = int(save.materials[k])
@@ -570,7 +581,7 @@ func aim_direction(p: Player) -> Vector3:
 	if use_touch or using_pad:
 		var best := Vector3.ZERO
 		var best_d := 7.5
-		for t in critters + ([boss] if boss and boss.state != "dead" else []):
+		for t in critters + world.bosses.filter(func(b): return b.state != "dead"):
 			var to := Kit.flat(t.position - p.position)
 			var d: float = to.length() - (t.radius if t is Boss else 0.0)
 			if d < best_d:

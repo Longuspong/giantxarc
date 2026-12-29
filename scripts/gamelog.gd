@@ -11,8 +11,15 @@ static func add(event: String, data := {}) -> void:
 		f.seek_end()
 		f.store_string(line)
 
+static func version() -> String:
+	return ProjectSettings.get_setting("application/config/version")
+
+## Nur Sitzungen ab der ersten mit der aktuellen Version, sonst mischen sich alte Werte darunter.
 static func export_text() -> String:
 	var head := "giantxarc %s | %s %s | %s | Zeiten in s seit App-Start\n" % [
-		ProjectSettings.get_setting("application/config/version"), OS.get_name(), OS.get_model_name(), DisplayServer.screen_get_size()]
+		version(), OS.get_name(), OS.get_model_name(), DisplayServer.screen_get_size()]
 	var body := FileAccess.get_file_as_string(PATH) if FileAccess.file_exists(PATH) else ""
+	var first := body.find('"version":"%s"' % version())
+	if first > 0:
+		body = body.substr(body.rfind("\n", first) + 1)
 	return head + body.right(MAX_CHARS)

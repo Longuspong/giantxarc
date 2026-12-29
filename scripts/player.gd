@@ -12,10 +12,8 @@ const MODULE_RANGE := 6.0
 
 var game  # main.gd
 var weapon := "blades"
-var damage_mult := 1.0
+var stats := {}
 var max_hp := 100.0
-var mods: Array = []
-var combos: Array = []
 var hits := 0
 var hp := 100.0
 var stamina := MAX_STAMINA
@@ -106,7 +104,7 @@ func _physics_process(delta: float) -> void:
 		stamina = min(MAX_STAMINA, stamina + 34.0 * delta)
 	var move := _move_input()
 	moving = move != Vector3.ZERO
-	var speed_mult := (1.3 if overdrive > 0.0 else 1.0) * (1.12 if "servo" in mods else 1.0)
+	var speed_mult: float = (1.3 if overdrive > 0.0 else 1.0) * stats.speed
 
 	# Am Touchscreen: Knopf halten führt die Kombo fort.
 	if Input.is_action_just_pressed("attack") or (game.use_touch and Input.is_action_pressed("attack")):
@@ -247,20 +245,20 @@ func _release_charge() -> void:
 	_start_attack(a)
 
 func _resolve_attack() -> void:
-	var dmg: float = attack.damage * damage_mult * (1.15 if overdrive > 0.0 else 1.0)
+	var dmg: float = attack.damage * stats.damage * (1.15 if overdrive > 0.0 else 1.0)
 	var color := Kit.PHASE if weapon == "blades" else Kit.F10
 	game.swing(position, facing, attack.range, attack.arc, color)
 	if attack.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
 	var part: float = attack.part
-	if "chainsaw" in combos and hits % 4 == 3:
+	if stats.rip > 0 and hits % stats.rip == stats.rip - 1:
 		part *= 2.0
 	var hit := false
 	for c in game.critters.duplicate():
 		hit = c.take_hit(position, facing, attack.range, attack.arc, dmg) or hit
-	if game.boss:
-		hit = game.boss.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger, weapon) or hit
+	for b in game.world.bosses:
+		hit = b.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger) or hit
 	if not hit:
 		return
 	hits += 1
@@ -276,12 +274,12 @@ func _resolve_attack() -> void:
 		game.shake(0.2)
 
 func _fire_module() -> void:
-	module_cd = MODULE_COOLDOWN * (0.65 if "cell" in mods else 1.0)
+	module_cd = MODULE_COOLDOWN * stats.impulse_cd
 	game.ring(position, MODULE_RANGE, Kit.SHIELD)
 	for c in game.critters.duplicate():
 		c.take_hit(position, facing, MODULE_RANGE, 360, 30.0)
-	if game.boss:
-		game.boss.impulse(position, MODULE_RANGE, 90.0 if "shockwave" in combos else 0.0)
+	for b in game.world.bosses:
+		b.impulse(position, MODULE_RANGE, stats.impulse_part)
 
 func damage(amount: float, from: Vector3, source := "") -> void:
 	if invuln > 0.0 or state == "dead" or game.over:

@@ -48,9 +48,9 @@ func _draw() -> void:
 	_text(Vector2(bx + bw * 0.5, h - 40), game.room.data.name, 20, Kit.INK, true, true)
 	if b:
 		_plate(Rect2(bx - 14, 10, bw + 28, 78))
-		_text(Vector2(bx + bw * 0.5, 34), b.VARIANTS[b.variant].name + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
+		_text(Vector2(bx + bw * 0.5, 34), b.def.name + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
 		_bar(Rect2(bx, 44, bw, 20), b.hp / b.max_hp, Kit.ENEMY)
-		_bar(Rect2(bx, 70, bw, 8), b.stagger / Boss.STAGGER_MAX, Kit.SHIELD)
+		_bar(Rect2(bx, 70, bw, 8), b.stagger / b.def.stagger, Kit.SHIELD)
 	if b:
 		_plate(Rect2(right - 262, 10, 250, 10 + 30 * b.parts.size()))
 		var y := 36.0
@@ -61,8 +61,8 @@ func _draw() -> void:
 			y += 30.0
 	_compass(Vector2(right - 62, 222))
 	_title(Vector2(w * 0.5, h * 0.3))
-	if game.order_active:
-		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: Erlege einen Rammbock", 16, Kit.INK, true, true)
+	if not game.order.is_empty():
+		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: " + Orders.text(game.order), 16, Kit.INK, true, true)
 
 	var t := int(game.hunt_time)
 	var top := h - 168.0

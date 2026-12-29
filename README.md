@@ -30,7 +30,7 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Prototyp 2
+## Stand 0.5
 
 Design und offene Punkte: [docs/design.md](docs/design.md).
 
@@ -39,15 +39,23 @@ Design und offene Punkte: [docs/design.md](docs/design.md).
 - **Zuhause:** Ankommen heilt und füllt die Kits auf.
 - **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
 - **Nest:** Loch im Boden an einem von vier Plätzen, 3 Höhlen, am Ende der Alpha. Nach dem Sieg erscheint ein Aufstieg; das Nest ist dann leer und später taucht woanders ein neues auf.
-- **Teile:** ◆ brechen (Hammer besser), ✂ abtrennen (Klingen besser). Du bekommst genau das Teil.
+- **Teile:** ◆ brechen (Hammer), ✂ abtrennen (Klingen). Die falsche Waffe braucht gut fünfmal so lange; ihre Treffer erscheinen grau. Du bekommst genau das Teil.
 - **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch.
-- **Spiel-Log:** Werkbank oder Pause → *Log kopieren*.
+- **Spiel-Log:** Werkbank oder Pause → *Log kopieren*. Enthält nur Sitzungen ab der aktuellen Version.
 
 Am PC öffnet **F** die Werkbank.
 
 ## Tunen und testen
 
-Waffenwerte stehen in `scripts/weapons.gd`, Boss-Werte oben in `scripts/boss.gd`, die Karte in `scripts/rooms.gd`.
+Inhalte sind Daten:
+
+| Datei | Inhalt |
+|---|---|
+| `scripts/giants.gd` | Giants: Werte, Teile, Angriffe, Route, Beute, Alpha (Körper in `models.gd`) |
+| `scripts/orders.gd` | Aufträge als Etappen |
+| `scripts/items.gd` | Rezepte, Kombinationen und ihre Wirkung |
+| `scripts/weapons.gd` | Waffenwerte |
+| `scripts/rooms.gd` | Karte, Nestplätze, heimischer ARC |
 
 ```
 godot --headless --import

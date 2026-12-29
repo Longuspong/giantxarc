@@ -11,21 +11,33 @@ const GIANT_STAY := 45.0
 const GIANT_RESPAWN := 90.0
 const PACK_RESPAWN := 60.0
 const NEST_RESPAWN := 90.0
+const REARM := 6.5          # so weit muss man nach einer Reise weg sein, ehe das Portal wieder greift
 
 var game
 var rooms := {}             # feste Oberwelt
 var nest_rooms: Array = []
 var room: Room              # hier ist der Spieler
-var boss: Boss
+var bosses: Array = []
+## Der wichtigste Giant für Anzeige und Kamera: erst wer kämpft, dann wer nah ist.
+var boss: Boss:
+	get:
+		var best: Boss = null
+		var best_rank := INF
+		for b in bosses:
+			var rank: float = Kit.flat(b.position - game.player.position).length() + (1000.0 if b.state in ["roam", "dead"] else 0.0)
+			if rank < best_rank:
+				best_rank = rank
+				best = b
+		return best
 var critters: Array = []
 var clock := 0.0
-var giant := {}             # wandert auch, wenn ihn niemand sieht
-var alpha := {}
+var giants := {}            # id -> Stand; sie wandern auch, wenn niemand hinsieht
+var alpha := {}             # Stand des Alphas im Nest
 var nest_spot := ""
 var nest_state := "open"    # open, cleared
 var nest_timer := 0.0
 var portals: Array = []     # {"pos", "range", "action", "armed", "node"}
-var tracks: Node3D
+var tracks := {}            # id -> Fußspuren
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -47,9 +59,11 @@ func start_trip() -> void:
 		r.cleared = false
 		r.respawn_at = 0.0
 	_clear_nest()
-	giant = {"step": game.rng.randi() % Rooms.ROUTE.size(), "timer": GIANT_STAY, "hp": -1.0, "broken": [], "dead": 0.0}
+	giants.clear()
+	for id in Giants.DEFS:
+		giants[id] = _new_giant(id)
+		_draw_tracks(id)
 	_place_nest(Rooms.NEST_SPOTS[game.rng.randi() % Rooms.NEST_SPOTS.size()])
-	_draw_tracks()
 
 func all_rooms() -> Array:
 	return rooms.values() + nest_rooms
@@ -79,13 +93,16 @@ func update(delta: float, focus: Vector3) -> void:
 			if next.contains(pos, 1.0):
 				enter(next)
 				break
-	_update_giant(delta, focus)
+	_update_giants(delta, focus)
 	_update_nest(delta)
 	for p in portals:
 		var d: float = Kit.flat(pos - p.pos).length()
-		if d > p.range + 1.0:
+		if not p.armed and d > p.get("rearm", p.range + 1.0):
 			p.armed = true
-		elif p.armed and d < p.range:
+			p.erase("rearm")
+		for n in p.get("beam", []):
+			n.visible = p.armed
+		if p.armed and d < p.range:
 			p.armed = false
 			p.action.call(p)
 			return
@@ -145,10 +162,10 @@ func _wake(r: Room) -> void:
 		r.pylons.append(n)
 	if r.data.get("alpha", false):
 		if not r.cleared:
-			_spawn_boss("alpha", r, _far_side(r), alpha)
+			_spawn_boss(Rooms.NATIVE, true, r, _far_side(r), alpha)
 		return
-	# Im Raum des Giants hält sich kein Kleinvieh auf.
-	if _giant_room() == r and giant.dead <= 0.0:
+	# Im Raum eines Giants hält sich kein Kleinvieh auf.
+	if _giant_at(r) != "":
 		return
 	if r.cleared and (r.data.biome == "nest" or clock < r.respawn_at):
 		return
@@ -164,32 +181,34 @@ func _sleep(r: Room) -> void:
 	for c in critters.filter(func(c): return c.room == r):
 		critters.erase(c)
 		c.queue_free()
-	if boss and boss.room == r:
-		boss.clear_telegraphs()
-		if boss.state != "dead":
-			var state := alpha if boss.variant == "alpha" else giant
-			state["hp"] = boss.hp
-			state["broken"] = boss.parts.keys().filter(func(id): return boss.broken(id))
-		boss.queue_free()
-		boss = null
+	for b in bosses.filter(func(b): return b.room == r):
+		b.clear_telegraphs()
+		if b.state != "dead":
+			var state: Dictionary = alpha if b.alpha else giants[b.id]
+			state["hp"] = b.hp
+			state["broken"] = b.parts.keys().filter(b.broken)
+		bosses.erase(b)
+		b.queue_free()
 
 ## Punkt auf der dem Spieler abgewandten Seite.
 func _far_side(r: Room) -> Vector3:
 	var away := Kit.flat(r.center - game.player.position).normalized()
 	return confine(r.center + away * r.radius * 0.3, 2.6, r)
 
-func _spawn_boss(variant: String, r: Room, pos: Vector3, state: Dictionary) -> void:
-	boss = Boss.new()
-	boss.game = game
-	boss.room = r
-	boss.variant = variant
-	boss.position = pos
-	boss.rotation.y = game.rng.randf() * TAU
-	add_child(boss)
-	for id in state.get("broken", []):
-		boss._break(id, true)
+func _spawn_boss(id: String, is_alpha: bool, r: Room, pos: Vector3, state: Dictionary) -> void:
+	var b := Boss.new()
+	b.game = game
+	b.room = r
+	b.id = id
+	b.alpha = is_alpha
+	b.position = pos
+	b.rotation.y = game.rng.randf() * TAU
+	add_child(b)
+	bosses.append(b)
+	for part in state.get("broken", []):
+		b._break(part, true)
 	if state.get("hp", -1.0) > 0.0:
-		boss.hp = state.hp
+		b.hp = state.hp
 
 func _spawn_pack(r: Room, at: Vector3) -> void:
 	var count: int = game.rng.randi_range(3, 5)
@@ -214,9 +233,9 @@ func critter_died(c: Critter) -> void:
 		c.room.respawn_at = clock + PACK_RESPAWN
 
 func boss_died(b: Boss) -> void:
-	if b.variant == "giant":
-		giant.dead = GIANT_RESPAWN
-		_draw_tracks()
+	if not b.alpha:
+		giants[b.id].dead = GIANT_RESPAWN
+		_draw_tracks(b.id)
 	else:
 		b.room.cleared = true
 		nest_state = "cleared"
@@ -227,53 +246,89 @@ func boss_died(b: Boss) -> void:
 	t.tween_interval(7.0)
 	t.tween_property(b, "position:y", -5.0, 1.5)
 	t.tween_callback(func():
-		if boss == b:
-			boss = null
+		bosses.erase(b)
 		b.queue_free())
 
 # ---------------------------------------------------------------- Giant
 
-func _giant_room() -> Room:
-	return rooms[Rooms.ROUTE[giant.step]]
+func _giant_room(id: String) -> Room:
+	return rooms[Giants.DEFS[id].route[giants[id].step]]
 
-func _update_giant(delta: float, focus: Vector3) -> void:
+## Wer hier gerade lebt, sonst "".
+func _giant_at(r: Room) -> String:
+	for id in giants:
+		if giants[id].dead <= 0.0 and _giant_room(id) == r:
+			return id
+	return ""
+
+func whereabouts() -> Dictionary:
+	var out := {}
+	for id in giants:
+		out[id] = _giant_room(id).id
+	return out
+
+func _update_giants(delta: float, focus: Vector3) -> void:
+	for id in giants:
+		_update_giant(id, delta, focus)
+
+func _new_giant(id: String) -> Dictionary:
+	var route: Array = Giants.DEFS[id].route
+	var away: Array = range(route.size()).filter(func(i): return not rooms[route[i]].live and _free_for(id, rooms[route[i]]))
+	if away.is_empty():
+		return {}
+	return {"step": away[game.rng.randi() % away.size()], "dir": 1, "timer": GIANT_STAY, "hp": -1.0, "broken": [], "dead": 0.0}
+
+## Zwei Giants teilen sich nie einen Raum.
+func _free_for(id: String, r: Room) -> bool:
+	var other := _giant_at(r)
+	return (other == "" or other == id) and not bosses.any(func(b): return b.room == r and b.id != id)
+
+func _update_giant(id: String, delta: float, focus: Vector3) -> void:
+	var giant: Dictionary = giants[id]
 	if giant.dead > 0.0:
 		giant.dead -= delta
 		if giant.dead <= 0.0:
-			var away: Array = range(Rooms.ROUTE.size()).filter(func(i): return not rooms[Rooms.ROUTE[i]].live)
-			giant = {"step": away[game.rng.randi() % away.size()], "timer": GIANT_STAY, "hp": -1.0, "broken": [], "dead": 0.0}
-			_draw_tracks()
+			giant.dead = 0.001
+			var fresh := _new_giant(id)
+			if fresh:
+				giants[id] = fresh
+				_draw_tracks(id)
 		return
-	if boss and boss.variant == "giant":
+	if bosses.any(func(b): return b.id == id and not b.alpha):
 		return
-	var here := _giant_room()
-	if here.live and not boss:
-		_spawn_boss("giant", here, _far_side(here), giant)
+	var here := _giant_room(id)
+	if here.live:
+		_spawn_boss(id, false, here, _far_side(here), giant)
 		return
 	giant.timer -= delta
 	if giant.timer > 0.0:
 		return
-	var step: int = (giant.step + 1) % Rooms.ROUTE.size()
-	var next: Room = rooms[Rooms.ROUTE[step]]
+	var route: Array = Giants.DEFS[id].route
+	var step: int = posmod(giant.step + giant.dir, route.size())
+	var next: Room = rooms[route[step]]
+	if not _free_for(id, next):
+		giant.dir = -giant.dir  # ausweichen statt sich gegenüberzustehen
+		giant.timer = 4.0
+		return
 	if next.live:
 		# Er kommt sichtbar durch den Gang herein, aber nur, wenn der Eingang nicht im Bild ist.
 		var mouth := next.mouth(here)
-		if boss or Kit.flat(mouth - focus).length() < 22.0:
+		if Kit.flat(mouth - focus).length() < 22.0:
 			giant.timer = 4.0
 			return
-		_spawn_boss("giant", next, confine(mouth, 2.0, next), giant)
+		_spawn_boss(id, false, next, confine(mouth, 2.0, next), giant)
 	giant.step = step
 	giant.timer = GIANT_STAY
-	_draw_tracks()
+	_draw_tracks(id)
 
 ## Fußspuren in den Nachbarräumen, durch den Gang bis zum Giant.
-func _draw_tracks() -> void:
-	if tracks:
-		tracks.queue_free()
-		tracks = null
-	if giant.dead > 0.0:
+func _draw_tracks(id: String) -> void:
+	if tracks.has(id):
+		tracks[id].queue_free()
+		tracks.erase(id)
+	if giants[id].dead > 0.0:
 		return
-	var here := _giant_room()
+	var here := _giant_room(id)
 	var prints := Kit.Batch.new()
 	for l in here.links:
 		var from := here.other(l)
@@ -291,13 +346,14 @@ func _draw_tracks() -> void:
 				var q := pts[i] + dir * walked + dir.orthogonal() * 0.75 * side
 				var yaw := atan2(dir.x, dir.y)
 				for toe in [-0.22, 0.22]:
-					prints.box(Vector3(0.3, 0.02, 0.75), Kit.ENEMY.darkened(0.12), Vector3(q.x, 0.022, q.y) + Vector3(toe, 0, 0).rotated(Vector3.UP, yaw), Vector3(0, yaw + toe * 0.6, 0))
+					prints.box(Vector3(0.3, 0.02, 0.75), (Giants.DEFS[id].color as Color).darkened(0.12), Vector3(q.x, 0.022, q.y) + Vector3(toe, 0, 0).rotated(Vector3.UP, yaw), Vector3(0, yaw + toe * 0.6, 0))
 				side = -side
 				walked += 2.1
 			walked -= length
-	tracks = Node3D.new()
-	add_child(tracks)
-	prints.commit(tracks, Kit.batch_mat("glow"))
+	var node := Node3D.new()
+	add_child(node)
+	tracks[id] = node
+	prints.commit(node, Kit.batch_mat("glow"))
 
 # ---------------------------------------------------------------- Nest
 
@@ -383,6 +439,7 @@ func _put_player(r: Room, portal: Vector3) -> void:
 	game.player.knock = Vector3.ZERO
 	for p in portals:
 		p.armed = false
+		p["rearm"] = REARM
 	enter(r)
 
 ## Aufstieg: Lichtschacht zurück zum Nesteingang.
@@ -392,6 +449,8 @@ func _add_lift(at: Vector3) -> void:
 	add_child(node)
 	Kit.sector(node, 0.0, 1.7, 360, Kit.CHROME, 6)
 	Kit.sector(node, 1.25, 1.5, 360, Kit.SHIELD, 6).position.y = 0.05
+	# Der Lichtschacht leuchtet nur, wenn der Aufstieg auch greift.
+	var beam := []
 	for i in 3:
-		Kit.cyl(node, 1.45 - i * 0.3, 7.0, Color(Kit.OVERSHIELD, 0.16), Vector3(0, 3.5, 0), 6, 0.0)
-	portals.append({"pos": at, "range": 1.4, "armed": false, "node": node, "action": _go_up})
+		beam.append(Kit.cyl(node, 1.45 - i * 0.3, 7.0, Color(Kit.OVERSHIELD, 0.16), Vector3(0, 3.5, 0), 6, 0.0))
+	portals.append({"pos": at, "range": 1.4, "armed": false, "node": node, "beam": beam, "action": _go_up})

@@ -1,28 +1,19 @@
 class_name Boss
 extends Node3D
-## "Rammbock": verwilderter Alpha-ARC. Brechbare Teile, Betäubung,
-## angesagte Angriffe, Overclock unter 40 %.
+## Ein Giant. Alle Werte kommen aus giants.gd, der Körper aus models.gd.
+## Brechbare Teile, Betäubung, angesagte Angriffe, Overclock bei wenig Leben.
 
-const VARIANTS := {
-	"giant": {"name": "Rammbock", "size": 1.0, "hp": 5500.0, "damage": 1.0},
-	"alpha": {"name": "Alpha-Rammbock", "size": 1.2, "hp": 8500.0, "damage": 1.3},
-}
-const STAGGER_MAX := 420.0
 const NOTICE := 13.0      # ab hier bemerkt er den Spieler
 const GIVE_UP := 17.0
+const LINE := 18.0        # Länge von Sturm und Strahl
 
-var variant := "giant"
-var max_hp := 5500.0
+var id := "rammbock"
+var alpha := false
+var def := {}
+var parts := {}
+var max_hp := 1.0
 var size := 1.0
 var radius := 2.0
-
-## Teile: offset in Boss-Koordinaten (+Z = vorne), hp = Teile-Lebenspunkte.
-var parts := {
-	"head": {"name": "Rammschild", "kind": "break", "offset": Vector3(0, 0, 2.3), "hp": 520.0, "drop": "Rammschild-Segment", "nodes": []},
-	"left": {"name": "Schulter links", "kind": "break", "offset": Vector3(1.6, 0, 0.3), "hp": 420.0, "drop": "Alpha-Servo", "nodes": []},
-	"right": {"name": "Schulter rechts", "kind": "break", "offset": Vector3(-1.6, 0, 0.3), "hp": 420.0, "drop": "Alpha-Servo", "nodes": []},
-	"tail": {"name": "Schwanzsäge", "kind": "sever", "offset": Vector3(0, 0, -2.7), "hp": 380.0, "drop": "Sägeblatt", "nodes": []},
-}
 
 var game
 var room: Room
@@ -33,6 +24,7 @@ var roam_goal := Vector3.ZERO
 var lost := 0.0           # so lange ist der Spieler schon weg
 var timer := 1.5
 var attack := ""
+var move := {}            # Daten des laufenden Angriffs
 var last_attack := ""
 var overclock := false
 var telegraphs: Array = []
@@ -44,15 +36,15 @@ var rng := RandomNumberGenerator.new()
 
 var body: Node3D
 var core: MeshInstance3D
-var tail: Node3D
 var legs: Array = []
 
 func _ready() -> void:
 	rng.randomize()
-	var v: Dictionary = VARIANTS[variant]
-	size = v.size
-	radius = 2.0 * size
-	max_hp = v.hp
+	def = Giants.make(id, alpha)
+	parts = def.parts
+	size = def.size
+	radius = def.radius * size
+	max_hp = def.hp
 	hp = max_hp
 	scale = Vector3.ONE * size
 	roam_goal = position
@@ -60,71 +52,44 @@ func _ready() -> void:
 	Kit.sector(self, 2.5, 2.75, 360, Kit.ENEMY)
 	body = Node3D.new()
 	add_child(body)
-	for x in [-1.3, 1.3]:
-		for z in [-1.1, 1.2]:
-			legs.append(Kit.box(body, Vector3(0.6, 1.2, 0.7), Kit.FRAME, Vector3(x, 0.6, z), 0.05))
-	Kit.box(body, Vector3(2.5, 1.2, 3.4), Kit.STEEL, Vector3(0, 1.6, 0), 0.06)
-	Kit.box(body, Vector3(2.54, 0.22, 3.44), Kit.F10, Vector3(0, 1.3, 0), 0.0)
-	Kit.box(body, Vector3(1.3, 0.9, 1.0), Kit.FRAME, Vector3(0, 1.55, 2.0), 0.05)
-	Kit.box(body, Vector3(0.9, 0.16, 0.08), Kit.DANGER, Vector3(0, 1.75, 2.52), 0.0, true)
-	for x in [-0.6, 0.6]:
-		Kit.cyl(body, 0.28, 1.1, Kit.FRAME, Vector3(x, 2.6, -1.0), 8, 0.05)
-	core = Kit.cyl(body, 0.55, 0.3, Kit.ENEMY, Vector3(0, 2.32, 0.2), 6, 0.05, true)
-	parts.head.nodes = [
-		Kit.box(body, Vector3(2.3, 1.3, 0.45), Kit.F10, Vector3(0, 1.2, 2.75), 0.05),
-		Kit.box(body, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(0.95, 1.9, 2.8), 0.04),
-		Kit.box(body, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(-0.95, 1.9, 2.8), 0.04),
-	]
-	for side in ["left", "right"]:
-		var x := 1.55 if side == "left" else -1.55
-		parts[side].nodes = [
-			Kit.box(body, Vector3(0.6, 1.3, 1.8), Kit.STEEL, Vector3(x, 2.0, 0.4), 0.05),
-			Kit.box(body, Vector3(0.64, 0.2, 1.84), Kit.F10, Vector3(x, 2.35, 0.4), 0.0),
-		]
-	tail = Node3D.new()
-	tail.position = Vector3(0, 1.6, -1.7)
-	body.add_child(tail)
-	Kit.box(tail, Vector3(0.45, 0.45, 1.6), Kit.FRAME, Vector3(0, 0, -0.6), 0.05)
-	var saw := Kit.cyl(tail, 0.95, 0.18, Kit.CHROME, Vector3(0, 0, -1.6), 10, 0.05)
-	saw.rotation.z = PI / 2
-	parts.tail.nodes = [saw]
-	if variant == "alpha":
-		var horn := Kit.cyl(body, 0.22, 1.6, Kit.DANGER, Vector3(0, 3.0, 0.9), 5, 0.05)
-		horn.rotation.x = 0.6
-		parts["spike"] = {"name": "Alpha-Dorn", "kind": "break", "offset": Vector3(0, 0, 0.9), "hp": 450.0, "drop": "Alpha-Dorn", "nodes": [horn]}
+	Models.build(self)
 
-func broken(id: String) -> bool:
-	return parts[id].hp <= 0.0
+## Name im Spiel-Log.
+func tag() -> String:
+	return id + ("_alpha" if alpha else "")
+
+func broken(part: String) -> bool:
+	return parts[part].hp <= 0.0
 
 func _to_world(local: Vector3) -> Vector3:
 	return position + local.rotated(Vector3.UP, rotation.y) * size
 
 # ---------------------------------------------------------------- Treffer
 
-func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float, part_mult: float, stag: float, weapon: String) -> bool:
+func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float, part_mult: float, stag: float) -> bool:
 	if state == "dead":
 		return false
 	# Trefferpunkte: Körper plus Teile. Das nächste im Schlagkegel zählt.
 	var best := ""
 	var best_d := INF
 	var targets := {"body": [position, radius]}
-	for id in parts:
-		targets[id] = [_to_world(parts[id].offset), 0.9 * size]
-	for id in targets:
-		var to: Vector3 = Kit.flat(targets[id][0] - from)
-		var d: float = to.length() - targets[id][1]
+	for part in parts:
+		targets[part] = [_to_world(parts[part].offset), 0.9 * size]
+	for part in targets:
+		var to: Vector3 = Kit.flat(targets[part][0] - from)
+		var d: float = to.length() - targets[part][1]
 		if d > reach:
 			continue
-		if arc < 360 and to.length() > targets[id][1] and dir.angle_to(to) > deg_to_rad(arc * 0.5):
+		if arc < 360 and to.length() > targets[part][1] and dir.angle_to(to) > deg_to_rad(arc * 0.5):
 			continue
 		# Teile haben Vorrang vor dem Körper.
-		var score: float = d + (0.8 if id == "body" else 0.0)
+		var score: float = d + (0.8 if part == "body" else 0.0)
 		# Heile Teile zählen vor offenen Stellen, sonst verdeckt der Kopf den Dorn.
-		if id != "body" and parts[id].hp <= 0.0:
-			score += 10.0 if _any_intact_in_reach(targets, id, from, dir, reach, arc) else 0.0
+		if part != "body" and parts[part].hp <= 0.0:
+			score += 10.0 if _any_intact_in_reach(targets, part, from, dir, reach, arc) else 0.0
 		if score < best_d:
 			best_d = score
-			best = id
+			best = part
 	if best == "":
 		return false
 
@@ -135,8 +100,10 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 	if best != "body":
 		var p: Dictionary = parts[best]
 		if p.hp > 0.0:
-			p.hp -= dmg * part_mult * game.part_factor(weapon, p.kind)
-			color = Kit.F10
+			var fit: float = game.player.stats[p.kind]
+			p.hp -= dmg * part_mult * fit
+			# Grau statt gelb: diese Waffe taugt für dieses Teil kaum.
+			color = Kit.F10 if fit >= 0.5 else Kit.STEEL
 			if p.hp <= 0.0:
 				_break(best)
 				stag += 80.0
@@ -153,19 +120,19 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 		_die()
 	return true
 
-func _break(id: String, silent := false) -> void:
-	parts[id].hp = 0.0
-	for n in parts[id].nodes:
+func _break(part: String, silent := false) -> void:
+	parts[part].hp = 0.0
+	for n in parts[part].nodes:
 		n.visible = false
 	# Kaputte Stelle leuchtet als Schwachstelle.
-	var spot := Vector3(parts[id].offset.x * 0.8, 1.7, parts[id].offset.z * 0.8)
+	var spot := Vector3(parts[part].offset.x * 0.8, 1.7, parts[part].offset.z * 0.8)
 	var w := Kit.box(body, Vector3(0.5, 0.5, 0.5), Kit.ENEMY, spot, 0.04, true)
 	w.rotation = Vector3(0.7, 0.7, 0)
 	if silent:
 		return
-	game.part_broken(self, id)
-	game.popup(_to_world(parts[id].offset), ("%s ABGETRENNT" if parts[id].kind == "sever" else "%s GEBROCHEN") % parts[id].name.to_upper(), Kit.F10)
-	game.burst(_to_world(parts[id].offset) + Vector3(0, 1.5, 0), Kit.F10, 14)
+	game.part_broken(self, part)
+	game.popup(_to_world(parts[part].offset), ("%s ABGETRENNT" if parts[part].kind == "sever" else "%s GEBROCHEN") % parts[part].name.to_upper(), Kit.F10)
+	game.burst(_to_world(parts[part].offset) + Vector3(0, 1.5, 0), Kit.F10, 14)
 	game.hitstop(0.18)
 	game.shake(0.6)
 
@@ -173,7 +140,7 @@ func _add_stagger(amount: float) -> void:
 	if state == "down":
 		return
 	stagger += amount
-	if stagger >= STAGGER_MAX:
+	if stagger >= def.stagger:
 		stagger = 0.0
 		knock_down(4.0, "BETÄUBT")
 
@@ -188,11 +155,11 @@ func impulse(from: Vector3, reach: float, part_damage := 0.0) -> void:
 		return
 	notice()
 	if part_damage > 0.0:
-		for id in parts:
-			if parts[id].hp > 0.0:
-				parts[id].hp -= part_damage
-				if parts[id].hp <= 0.0:
-					_break(id)
+		for part in parts:
+			if parts[part].hp > 0.0:
+				parts[part].hp -= part_damage
+				if parts[part].hp <= 0.0:
+					_break(part)
 	if state == "windup":
 		knock_down(1.8, "UNTERBROCHEN")
 	else:
@@ -218,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	core.material_override.albedo_color = Color.WHITE if flash > 0.0 else (Kit.DANGER if overclock else Kit.ENEMY)
 	if game.over:
 		return
-	if not overclock and hp < max_hp * 0.4:
+	if not overclock and hp < max_hp * def.overclock:
 		overclock = true
 		game.popup(position, "OVERCLOCK!", Kit.DANGER)
 		game.shake(0.5)
@@ -240,19 +207,19 @@ func _physics_process(delta: float) -> void:
 			if to.length() < NOTICE and room.contains(player.position, -2.0):
 				notice()
 		"walk":
-			_turn(to, 1.9 * rate, delta)
-			if to.length() > 4.2 * size:
-				position += _forward() * 3.0 * rate * delta
+			_turn(to, def.turn * rate, delta)
+			if to.length() > def.keep * size:
+				position += _forward() * def.speed * rate * delta
 				_step_legs()
 			timer -= delta * rate
 			if timer <= 0.0:
 				_choose_attack(to)
 		"windup":
 			timer -= delta * rate
-			if attack in ["charge", "beam"] and timer > 0.3:
+			if move.shape in ["dash", "beam"] and timer > 0.3:
 				_turn(to, 2.4, delta)
 				_place_line()
-			if attack == "charge":
+			if move.shape == "dash":
 				body.position.z = -0.4
 				body.rotation.x = -0.06
 			for t in telegraphs:
@@ -286,7 +253,7 @@ func notice() -> void:
 	state = "walk"
 	timer = 1.4
 	game.popup(position, "!", Kit.DANGER)
-	GameLog.add("gegner", {"art": variant})
+	GameLog.add("gegner", {"art": tag()})
 
 func _roam(delta: float) -> void:
 	var way := Kit.flat(roam_goal - position)
@@ -317,57 +284,43 @@ func _step_legs() -> void:
 func _choose_attack(to: Vector3) -> void:
 	var d := to.length() / size
 	var behind := _forward().angle_to(to) > deg_to_rad(110)
-	var options: Array = []
-	if behind and d < 6.0:
-		options = ["tail", "tail", "slam"] if not broken("tail") else ["slam"]
-	elif d < 5.5:
-		options = ["slam", "slam", "bite", "charge"]
-	else:
-		options = ["charge", "charge", "beam", "mortar"]
+	var options: Array = def.pattern["behind" if behind and d < 6.0 else ("near" if d < 5.5 else "far")].duplicate()
 	if overclock:
-		options.append("mortar")
-	if options.size() > 1:
-		options = options.filter(func(a): return a != last_attack) if options.any(func(a): return a != last_attack) else options
+		options += def.pattern.overclock
+	options = options.filter(func(a): return not def.attacks[a].has("needs") or not broken(def.attacks[a].needs))
+	# Nicht zweimal hintereinander dasselbe, wenn es anders geht.
+	var fresh := options.filter(func(a): return a != last_attack)
+	if fresh:
+		options = fresh
 	begin_attack(options[rng.randi() % options.size()])
 
-func begin_attack(id: String) -> void:
-	attack = id
-	last_attack = id
+func begin_attack(name_: String) -> void:
+	attack = name_
+	last_attack = name_
+	move = def.attacks[name_]
 	state = "windup"
+	timer = move.windup
 	clear_telegraphs()
 	var red := Color(Kit.DANGER, 0.25)
-	match attack:
-		"slam":
-			timer = 0.95
-			_tele(Kit.sector(game.world, 0.0, 5.0 * size, 360, red), position)
-		"bite":
-			timer = 0.65
-			var s := Kit.sector(game.world, 0.0, 5.2 * size, 100, red)
-			s.rotation.y = rotation.y
+	match move.shape:
+		"circle":
+			_tele(Kit.sector(game.world, 0.0, move.reach * size, 360, red), position)
+		"cone":
+			var s := Kit.sector(game.world, 0.0, move.reach * size, move.arc, red)
+			s.rotation.y = rotation.y + (PI if move.get("back", false) else 0.0)
 			_tele(s, position)
-		"tail":
-			timer = 0.8
-			var s := Kit.sector(game.world, 0.0, 6.0 * size, 190, red)
-			s.rotation.y = rotation.y + PI
-			_tele(s, position)
-		"charge":
-			timer = 1.1
-			_tele(Kit.box(game.world, Vector3(radius * 2.4, 0.02, 18.0), red, Vector3.ZERO, 0.0), position)
+		"dash", "beam":
+			var wide := radius * 2.4 if move.shape == "dash" else 1.6
+			_tele(Kit.box(game.world, Vector3(wide, 0.02, LINE), red, Vector3.ZERO, 0.0), position)
 			_place_line()
-		"beam":
-			timer = 1.2
-			_tele(Kit.box(game.world, Vector3(1.6, 0.02, 18.0), red, Vector3.ZERO, 0.0), position)
-			_place_line()
-		"mortar":
-			timer = 1.3
-			var count := 7 if overclock else 4
-			for i in count:
+		"rain":
+			for i in (move.count_overclock if overclock else move.count):
 				var p: Vector3 = game.player.position
 				if i > 0:
 					p += Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))
 				p = game.world.walk(p, 0.5)
 				zones.append(p)
-				_tele(Kit.sector(game.world, 0.0, 2.0, 360, red), p)
+				_tele(Kit.sector(game.world, 0.0, move.reach, 360, red), p)
 
 func _tele(node: Node3D, pos: Vector3) -> void:
 	node.position = Vector3(pos.x, 0.05 + telegraphs.size() * 0.002, pos.z)
@@ -376,7 +329,7 @@ func _tele(node: Node3D, pos: Vector3) -> void:
 func _place_line() -> void:
 	if telegraphs.is_empty():
 		return
-	telegraphs[0].position = position + _forward() * 9.0 + Vector3(0, 0.05, 0)
+	telegraphs[0].position = position + _forward() * LINE * 0.5 + Vector3(0, 0.05, 0)
 	telegraphs[0].rotation.y = rotation.y
 
 func clear_telegraphs() -> void:
@@ -388,26 +341,22 @@ func clear_telegraphs() -> void:
 func _execute() -> void:
 	var player: Player = game.player
 	var to := Kit.flat(player.position - position)
-	var angle := _forward().angle_to(to)
-	var recover := 1.0
-	match attack:
-		"slam":
-			game.ring(position, 5.0 * size, Kit.ENEMY)
+	match move.shape:
+		"circle":
+			game.ring(position, move.reach * size, Kit.ENEMY)
 			game.shake(0.5)
-			if to.length() < 5.0 * size + Player.RADIUS:
-				_hurt(28, position, "stampfer")
-		"bite":
-			game.swing(position, _forward(), 5.2 * size, 100, Kit.DANGER)
-			if to.length() < 5.2 * size and angle < deg_to_rad(50):
-				_hurt(22, position, "biss")
-		"tail":
-			game.swing(position, -_forward(), 6.0 * size, 190, Kit.CHROME)
-			if to.length() < 6.0 * size and angle > deg_to_rad(85):
-				_hurt(24, position, "schwanz")
-		"charge":
+			if to.length() < move.reach * size + Player.RADIUS:
+				_hurt(position)
+		"cone":
+			var back: bool = move.get("back", false)
+			var dir := -_forward() if back else _forward()
+			game.swing(position, dir, move.reach * size, move.arc, Kit.CHROME if back else Kit.DANGER)
+			if to.length() < move.reach * size and dir.angle_to(to) < deg_to_rad(move.arc * 0.5):
+				_hurt(position)
+		"dash":
 			clear_telegraphs()
 			state = "active"
-			charge_left = 18.0
+			charge_left = LINE
 			charge_hit = false
 			return
 		"beam":
@@ -415,46 +364,45 @@ func _execute() -> void:
 			state = "active"
 			timer = 0.5
 			charge_hit = false
-			var b := Kit.box(game.world, Vector3(1.4, 0.5, 18.0), Kit.ENEMY, position + _forward() * 11.0 + Vector3(0, 1.4, 0), 0.0, true)
+			var b := Kit.box(game.world, Vector3(1.4, 0.5, LINE), Kit.ENEMY, position + _forward() * 11.0 + Vector3(0, 1.4, 0), 0.0, true)
 			b.rotation.y = rotation.y
 			_tele_keep(b)
 			return
-		"mortar":
+		"rain":
 			for p in zones:
 				game.burst(p + Vector3(0, 0.5, 0), Kit.ENEMY, 10)
-				game.ring(p, 2.0, Kit.ENEMY)
-				if Kit.flat(player.position - p).length() < 2.0 + Player.RADIUS * 0.5:
-					_hurt(20, p, "moerser")
+				game.ring(p, move.reach, Kit.ENEMY)
+				if Kit.flat(player.position - p).length() < move.reach + Player.RADIUS * 0.5:
+					_hurt(p)
 			game.shake(0.35)
-			recover = 0.8
 	clear_telegraphs()
 	state = "recover"
-	timer = recover
+	timer = move.recover
 
 func _tele_keep(node: Node3D) -> void:
 	telegraphs.append(node)
 
 func _run_active(delta: float, rate: float, player: Player) -> void:
-	if attack == "beam":
+	if move.shape == "beam":
 		timer -= delta
 		var rel := Kit.flat(player.position - position)
 		var along := rel.dot(_forward())
 		if not charge_hit and along > 1.0 and along < 20.0 and (rel - _forward() * along).length() < 0.7 + Player.RADIUS:
 			charge_hit = true
-			_hurt(30, position, "strahl")
+			_hurt(position)
 		if timer <= 0.0:
 			clear_telegraphs()
 			state = "recover"
-			timer = 1.2
+			timer = move.recover
 		return
 	# Sturmangriff
-	var step := 17.0 * rate * delta
+	var step: float = move.speed * rate * delta
 	position += _forward() * step
 	charge_left -= step
 	_step_legs()
 	if not charge_hit and Kit.flat(player.position - position).length() < radius + 1.0:
 		charge_hit = true
-		_hurt(34, position - _forward(), "sturm")
+		_hurt(position - _forward())
 	# Lockt man ihn in einen Pylon, betäubt er sich selbst.
 	if game.world.smash_pylon(position + _forward() * radius, room):
 		stagger = 0.0
@@ -462,16 +410,16 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 		game.shake(0.8)
 	elif charge_left <= 0.0 or not room.contains(position + _forward() * 0.3, radius) or room.blocked(position + _forward() * 0.3, radius):
 		state = "recover"
-		timer = 1.3
+		timer = move.recover
 
-func _hurt(amount: float, from: Vector3, source: String) -> void:
-	game.player.damage(roundf(amount * VARIANTS[variant].damage), from, source)
+func _hurt(from: Vector3) -> void:
+	game.player.damage(roundf(move.damage * def.damage), from, move.log)
 
 func _any_intact_in_reach(targets: Dictionary, skip: String, from: Vector3, dir: Vector3, reach: float, arc: float) -> bool:
-	for id in targets:
-		if id == skip or id == "body" or parts[id].hp <= 0.0:
+	for part in targets:
+		if part == skip or part == "body" or parts[part].hp <= 0.0:
 			continue
-		var to: Vector3 = Kit.flat(targets[id][0] - from)
-		if to.length() - targets[id][1] <= reach and (arc >= 360 or to.length() <= targets[id][1] or dir.angle_to(to) <= deg_to_rad(arc * 0.5)):
+		var to: Vector3 = Kit.flat(targets[part][0] - from)
+		if to.length() - targets[part][1] <= reach and (arc >= 360 or to.length() <= targets[part][1] or dir.angle_to(to) <= deg_to_rad(arc * 0.5)):
 			return true
 	return false

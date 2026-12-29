@@ -23,8 +23,8 @@ const WORLD := {
 const LINKS := [["home", "field", 3.0], ["field", "grove", 6.0], ["field", "basin", -6.0], ["grove", "crater", 5.0],
 	["basin", "pipes", -5.0], ["pipes", "crater", 6.0], ["crater", "wreck", -5.0]]
 const NEST_SPOTS := ["basin", "crater", "grove", "wreck"]
-## Rundweg des Giants, immer entlang der Gänge.
-const ROUTE := ["field", "grove", "crater", "pipes", "basin"]
+## Der heimische ARC dieser Welt: sein Alpha sitzt im Nest.
+const NATIVE := "rammbock"
 
 const DIRS := [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]
 

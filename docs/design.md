@@ -26,12 +26,13 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 ## Kampf
 - **Brechen und Abtrennen** sind zwei Spezialisierungen [FEST]. Jede Waffe kann beides:
   Die harte Waffe bricht gut (Panzer, Hörner) und trennt schlechter ab; die schnelle umgekehrt.
+  Teile sind gegen die falsche Waffe deutlich zäher [FEST]; ein passendes Modul gleicht einen Teil davon aus.
 
 ## Welt
 - **Semi-offen** [FEST]: größere Räume, durch Gänge verbunden; nur der aktuelle Raum wird gerendert.
   Umsetzung: Räume liegen an echten Orten, Gänge sind begehbar, die Farben gehen ineinander über. Gegner sind nur im
   aktuellen und im nächstgelegenen Raum aktiv. Eine Blende gibt es nur bei Nest und Heimkehr.
-- Röhrenwerk (schließt den Rundweg) und Frachterwrack (Sackgasse) als zusätzliche Gebiete [VORSCHLAG].
+- Röhrenwerk (schließt den Rundweg) und Frachterwrack (Sackgasse) als zusätzliche Gebiete [FEST].
 - Giants haben Routen bzw. Vorkommen auf verschiedenen Feldern der Karte [FEST].
 - Je Welt ist ein ARC **heimisch** [FEST].
 - **Nester** [FEST]: einziger prozeduraler Teil. Tauchen zufällig an dafür vorgesehenen Plätzen auf und führen
@@ -44,17 +45,29 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - Zerlegen gibt alles zurück und kostet etwas Credits [FEST].
 - Keine Trap-Kombinationen; manche Kombinationen sind gerade besonders gut [FEST].
 
-## Vertical Slice [VORSCHLAG]
-- Zuhause, 1 Welt mit 6–8 Räumen, Kompass, 1 Nest-Typ
-- Heimischer Giant (Rammbock) als Mini, normal und Alpha; 1 zweiter Giant; je 4 Teile
-- 2 Waffen, 1 Rüstung je Giant, 2 Gadgets, 2 Consumables
-- Crafting mit Modulplätzen, 2–3 versteckte Kombinationen, Logbuch
-- 3 Aufträge und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher
+## Vertical Slice [FEST]
+- Zuhause, 1 Welt mit 7 Räumen, Kompass, 1 Nest-Typ, Kleinvieh ✔
+- Heimischer Giant (Rammbock) normal und als Alpha im Nest ✔
+- Zweiter Giant als **Gast**: eigene Route, kein Nest, vor allem Teile zum Abtrennen
+- 2 Waffen ✔; Teile sind gegen die falsche Waffe zäh ✔. Die Waffen selbst bleiben, wie sie sind.
+- 1 Rüstung je Giant, 2 Gadgets, 2 Consumables, erster sichtbarer Ausbau des Zuhauses
+- Crafting mit Modulplätzen, versteckte Kombinationen, Logbuch
+- 3 Aufträge mit Etappen und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher, Ton, kurzer Einstieg
 
-## Prototyp 2 [VORSCHLAG]
-7 feste Räume, 1 prozedurales Nest, Kompass, Rammbock mit Alpha, Kleinvieh, Brechen/Abtrennen,
-1 Auftrag und freies Erkunden, wenige Rezepte, 1 versteckte Kombination, Zerlegen, Log-Export.
+Bis dahin bewusst nicht: weitere Welten, Koop, Elemente.
 
+## Plan [FEST]
+Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
+
+| Stufe | Inhalt | Testfrage |
+|---|---|---|
+| 0.5 ✔ | Skelett: Giants, Aufträge, Rezepte als Daten; mehrere Giants gleichzeitig möglich | Spielt es sich wie 0.4? |
+| 0.6 | Zweiter Giant mit neuen Teilen, Rezepten, Kombinationen | Wechselt man je nach Giant die Waffe? |
+| 0.7 | Drei Aufträge mit Etappen | 10–15 Minuten, ohne sich zu ziehen? |
+| 0.8 | Rüstungen, Gadgets, Consumables, Ausbau des Zuhauses | Bereitet man sich gezielt vor? |
+| 0.9 | Ton, Story-Hinweis, Einstieg | Kommen 3–5 Fremde ohne Erklärung klar? |
+
+## Testfragen aus Prototyp 2
 | Testfrage | Messung im Log |
 |---|---|
 | Findet man sich mit dem Kompass zurecht? | Raumfolge, Zeit bis zum Giant; 2. Lauf gegen 1. |

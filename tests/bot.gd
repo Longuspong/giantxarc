@@ -1,5 +1,5 @@
 extends SceneTree
-## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis. Alle zusammen: tests/run.sh
+## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei. Alle zusammen: tests/run.sh
 ## godot --headless --fixed-fps 60 -s tests/bot.gd -- --part=welt [--shots=<ordner>]
 ## Eigenes XDG_DATA_HOME verwenden: der Test löscht den Spielstand.
 
@@ -121,9 +121,27 @@ func _fight() -> void:
 	_check("Sieg", frames < 60 * 300)
 
 func _set_giant(id: String) -> void:
-	game.world.giant.step = Rooms.ROUTE.find(id)
-	game.world.giant.timer = 9999.0
-	game.world._draw_tracks()
+	var g: Dictionary = game.world.giants.rammbock
+	g.step = Giants.DEFS.rammbock.route.find(id)
+	g.timer = 9999.0
+	game.world._draw_tracks("rammbock")
+
+## Treffer mit einem Standardschlag, bis das Teil ab ist.
+func _hits_to_break(weapon: String, part: String, from: Vector3) -> int:
+	game.save.weapon = weapon
+	game._refit()
+	var b := Boss.new()
+	b.game = game
+	b.room = game.room
+	game.world.add_child(b)
+	b.set_physics_process(false)
+	b.hp = 1e9
+	var hits := 0
+	while not b.broken(part) and hits < 500:
+		b.take_hit(from, -from.normalized(), 2.8, 60.0, 14.0, 1.2, 0.0)
+		hits += 1
+	b.queue_free()
+	return hits
 
 func _run() -> void:
 	DirAccess.remove_absolute("user://save2.json")
@@ -141,6 +159,7 @@ func _run() -> void:
 		"jagd": await _part_jagd(w)
 		"nest": await _part_nest(w)
 		"basis": await _part_basis(w)
+		"zwei": await _part_zwei(w)
 	print("Teil %s: %s" % [part, "FEHLER" if failed else "bestanden"])
 	quit(1 if failed else 0)
 
@@ -215,6 +234,14 @@ func _part_nest(w: World) -> void:
 	await _shot("blende_auf")
 	await _wait_travel()
 	_check("Im Nest", w.in_nest() and w.depth() == 0)
+	var way_out: Dictionary = w.portals[-1]
+	await _shot("ankunft")
+	await _walk(way_out.pos, 1.0)
+	await _frames(20)
+	_check("Ankunft: Aufstieg greift nicht sofort", w.in_nest() and not game.travelling and not way_out.beam[0].visible)
+	await _walk(w.nest_rooms[0].center)
+	await _frames(2)
+	_check("Aufstieg später offen", way_out.armed and way_out.beam[0].visible)
 	max_step = 0.0
 	for d in 3:
 		await _shot("nest%d" % d)
@@ -253,15 +280,19 @@ func _part_basis(w: World) -> void:
 	game._craft("servo")
 	game._toggle("saw")
 	game._toggle("servo")
-	_check("Kombi entdeckt", "chainsaw" in game.save.found and "chainsaw" in game.player.combos)
+	await _shot("werkbank")
+	_check("Kombi entdeckt", "chainsaw" in game.save.found and game.player.stats.rip == 4)
 	var credits: int = game.save.credits
 	game._dismantle("saw")
 	_check("Zerlegen gibt alles zurück", game.save.materials["Sägeblatt"] == 1 and game.save.credits == credits - 10)
 	game._swap_weapon()
 	game.close_home()
 	_check("Hammer ausgerüstet", game.player.weapon == "hammer")
+	game._accept_order("ram")
+	game.close_home()
 	_set_giant("field")
 	await _go(w.rooms.field)
+	await _shot("auftrag")
 	Input.action_press("heavy")
 	await _frames(130)
 	_check("Hammer voll geladen", game.player.charge_level() == 3 and game.player.charge_label.visible)
@@ -274,7 +305,7 @@ func _part_basis(w: World) -> void:
 	await _go(w.rooms.field)
 	await _walk(w.rooms.field.mouth(w.rooms.grove), 2.0)
 	await _frames(60)
-	w.giant.timer = 0.1
+	w.giants.rammbock.timer = 0.1
 	await _frames(30)
 	_check("Giant wandert herein", game.boss != null and game.boss.room == w.rooms.field)
 
@@ -282,11 +313,77 @@ func _part_basis(w: World) -> void:
 	var alpha := Boss.new()
 	alpha.game = game
 	alpha.room = w.rooms.field
-	alpha.variant = "alpha"
+	alpha.alpha = true
 	w.add_child(alpha)
 	alpha.set_physics_process(false)
 	alpha._break("head", true)
-	alpha.take_hit(Vector3(0, 0, 4.5), Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0, "hammer")
+	alpha.take_hit(Vector3(0, 0, 4.5), Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0)
 	_check("Alpha-Dorn treffbar", alpha.parts.spike.hp < 450.0)
 	alpha.queue_free()
+	# Spezialisierung: die falsche Waffe schafft es auch, braucht aber viel länger.
+	var ram := [_hits_to_break("blades", "head", Vector3(0, 0, 5)), _hits_to_break("hammer", "head", Vector3(0, 0, 5))]
+	var tail := [_hits_to_break("blades", "tail", Vector3(0, 0, -5)), _hits_to_break("hammer", "tail", Vector3(0, 0, -5))]
+	print("  Treffer Rammschild Klingen/Hammer %s, Schwanzsäge %s" % [ram, tail])
+	_check("Hammer bricht, Klingen trennen", ram[0] > ram[1] * 4 and ram[0] < 500 and tail[1] > tail[0] * 4 and tail[1] < 500)
+
+	# Auftrag mit Etappen: falsche Ereignisse zählen nicht, die Reihenfolge gilt.
+	Orders.DEFS["test"] = {"name": "Test", "credits": 5, "steps": [
+		{"text": "Teile", "event": "part", "match": {"giant": "rammbock", "part": "tail"}, "count": 2},
+		{"text": "Alpha", "event": "kill", "match": {"giant": "rammbock", "alpha": true}, "count": 1}]}
+	game.order = Orders.begin("test")
+	var purse: int = game.save.credits
+	game.order_event("kill", {"giant": "rammbock", "alpha": true})
+	game.order_event("part", {"giant": "rammbock", "alpha": false, "part": "head"})
+	_check("Auftrag: Falsches zählt nicht", game.order.step == 0 and game.order.count == 0)
+	for i in 2:
+		game.order_event("part", {"giant": "rammbock", "alpha": false, "part": "tail"})
+	game.order_event("kill", {"giant": "rammbock", "alpha": false})
+	_check("Auftrag: zweite Etappe", game.order.get("step", -1) == 1)
+	game.order_event("kill", {"giant": "rammbock", "alpha": true})
+	_check("Auftrag: erfüllt", game.order.is_empty() and game.save.credits == purse + 5)
+	Orders.DEFS.erase("test")
 	_check("Log hat Einträge", GameLog.export_text().contains("kombi_entdeckt"))
+
+## Zwei Giants wandern lange durch dieselbe Welt, ohne sich je einen Raum zu teilen.
+func _part_zwei(w: World) -> void:
+	var guest: Dictionary = Giants.DEFS.rammbock.duplicate(true)
+	guest.name = "Gast"
+	guest.route = ["basin", "pipes", "crater", "grove", "field"]  # Gegenrichtung
+	Giants.DEFS["gast"] = guest
+	game.new_trip()
+	_check("Beide Giants unterwegs", w.giants.size() == 2)
+	var shared := 0
+	var moves := {"rammbock": 0, "gast": 0}
+	var last: Dictionary = w.whereabouts()
+	for i in 4000:
+		w._update_giants(0.5, game.cam_focus)
+		var now: Dictionary = w.whereabouts()
+		if now.rammbock == now.gast:
+			shared += 1
+		for id in now:
+			if now[id] != last[id]:
+				moves[id] += 1
+		last = now
+	print("  Raumwechsel ", moves)
+	_check("Nie im selben Raum", shared == 0)
+	_check("Beide wandern weiter", moves.rammbock > 10 and moves.gast > 10)
+
+	# Beide lebendig nebeneinander: Anzeige folgt dem, der kämpft; Tod des einen lässt den anderen.
+	w.giants.rammbock.merge({"step": 0, "timer": 9999.0}, true)  # Schrottfeld
+	w.giants.gast.merge({"step": 3, "timer": 9999.0}, true)      # Pylonenhain
+	await _go(w.rooms.field)
+	# Mitte des Gangs: auch mit Kampfkamera sind beide Räume nah genug, um wach zu sein.
+	await _walk(w.rooms.field.mouth(w.rooms.grove), 1.2)
+	for l in w.rooms.field.links:
+		if w.rooms.field.other(l) == w.rooms.grove:
+			for q in w.rooms.field.half(l):
+				await _walk(Vector3(q.x, 0, q.y), 1.0)
+	await _frames(30)
+	_check("Zwei Giants gleichzeitig belebt", w.bosses.size() == 2)
+	var ram: Boss = w.bosses.filter(func(b): return b.id == "rammbock")[0]
+	ram.notice()
+	_check("Anzeige zeigt den Kämpfenden", game.boss == ram)
+	ram.take_hit(ram.position, Vector3(0, 0, 1), 9.0, 360.0, 99999.0, 0.0, 0.0)
+	_check("Nur einer fällt", w.giants.rammbock.dead > 0.0 and w.giants.gast.dead <= 0.0)
+	await _frames(60 * 10)
+	_check("Wrack verschwindet, Gast bleibt", w.bosses.size() == 1 and w.bosses[0].id == "gast")
