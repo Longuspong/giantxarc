@@ -8,6 +8,8 @@ const VARIANTS := {
 	"alpha": {"name": "Alpha-Rammbock", "size": 1.2, "hp": 8500.0, "damage": 1.3},
 }
 const STAGGER_MAX := 420.0
+const NOTICE := 13.0      # ab hier bemerkt er den Spieler
+const GIVE_UP := 17.0
 
 var variant := "giant"
 var max_hp := 5500.0
@@ -23,9 +25,12 @@ var parts := {
 }
 
 var game
+var room: Room
 var hp := 1.0
 var stagger := 0.0
-var state := "walk"   # walk, windup, active, recover, down, dead
+var state := "roam"   # roam (ahnungslos), walk, windup, active, recover, down, dead
+var roam_goal := Vector3.ZERO
+var lost := 0.0           # so lange ist der Spieler schon weg
 var timer := 1.5
 var attack := ""
 var last_attack := ""
@@ -50,6 +55,8 @@ func _ready() -> void:
 	max_hp = v.hp
 	hp = max_hp
 	scale = Vector3.ONE * size
+	roam_goal = position
+	Kit.sector(self, 0.0, 2.3, 360, Color(Kit.INK, 0.22)).position.y = 0.03
 	Kit.sector(self, 2.5, 2.75, 360, Kit.ENEMY)
 	body = Node3D.new()
 	add_child(body)
@@ -121,6 +128,7 @@ func take_hit(from: Vector3, dir: Vector3, reach: float, arc: float, dmg: float,
 	if best == "":
 		return false
 
+	notice()
 	var total := dmg
 	var color := Color.WHITE
 	var where: Vector3 = targets[best][0]
@@ -170,7 +178,7 @@ func _add_stagger(amount: float) -> void:
 		knock_down(4.0, "BETÄUBT")
 
 func knock_down(time: float, text: String) -> void:
-	_clear_telegraphs()
+	clear_telegraphs()
 	state = "down"
 	timer = time
 	game.popup(position, text, Kit.SHIELD)
@@ -178,6 +186,7 @@ func knock_down(time: float, text: String) -> void:
 func impulse(from: Vector3, reach: float, part_damage := 0.0) -> void:
 	if state == "dead" or Kit.flat(from - position).length() > reach + radius:
 		return
+	notice()
 	if part_damage > 0.0:
 		for id in parts:
 			if parts[id].hp > 0.0:
@@ -191,7 +200,7 @@ func impulse(from: Vector3, reach: float, part_damage := 0.0) -> void:
 
 func _die() -> void:
 	hp = 0.0
-	_clear_telegraphs()
+	clear_telegraphs()
 	state = "dead"
 	body.rotation.z = 0.35
 	body.position.y = -0.5
@@ -219,7 +228,17 @@ func _physics_process(delta: float) -> void:
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 
+	# Verliert er den Spieler durch einen Gang, streift er weiter.
+	lost = lost + delta if to.length() > GIVE_UP and not room.contains(player.position, 0.0) else 0.0
+	if lost > 2.5 and state in ["walk", "recover"]:
+		state = "roam"
+		roam_goal = position
+
 	match state:
+		"roam":
+			_roam(delta)
+			if to.length() < NOTICE and room.contains(player.position, -2.0):
+				notice()
 		"walk":
 			_turn(to, 1.9 * rate, delta)
 			if to.length() > 4.2 * size:
@@ -255,11 +274,34 @@ func _physics_process(delta: float) -> void:
 				state = "walk"
 				timer = 0.8
 
-	position = game.confine(position, radius)
+	position = game.world.confine(position, radius, room)
 	# Spieler nicht im Rumpf stehen lassen.
 	var off := Kit.flat(player.position - position)
 	if off.length() < radius + Player.RADIUS and player.state != "dodge":
 		player.position = position + off.normalized() * (radius + Player.RADIUS)
+
+func notice() -> void:
+	if state != "roam":
+		return
+	state = "walk"
+	timer = 1.4
+	game.popup(position, "!", Kit.DANGER)
+	GameLog.add("gegner", {"art": variant})
+
+func _roam(delta: float) -> void:
+	var way := Kit.flat(roam_goal - position)
+	timer -= delta
+	if way.length() > 1.0 and timer > 0.0:
+		_turn(way, 1.0, delta)
+		if _forward().angle_to(way) < 0.6:
+			position += _forward() * 1.7 * delta
+			_step_legs()
+	elif way.length() <= 1.0 and timer > 2.5:
+		timer = rng.randf_range(1.0, 2.5)  # kurz stehen bleiben
+	elif timer <= 0.0:
+		timer = 14.0
+		var a := rng.randf() * TAU
+		roam_goal = game.world.confine(room.center + Vector3(sin(a), 0, cos(a)) * room.radius * rng.randf_range(0.1, 0.6), radius + 0.5, room)
 
 func _forward() -> Vector3:
 	return Vector3(0, 0, 1).rotated(Vector3.UP, rotation.y)
@@ -292,7 +334,7 @@ func begin_attack(id: String) -> void:
 	attack = id
 	last_attack = id
 	state = "windup"
-	_clear_telegraphs()
+	clear_telegraphs()
 	var red := Color(Kit.DANGER, 0.25)
 	match attack:
 		"slam":
@@ -323,7 +365,7 @@ func begin_attack(id: String) -> void:
 				var p: Vector3 = game.player.position
 				if i > 0:
 					p += Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))
-				p = game.confine(p, 0.5)
+				p = game.world.walk(p, 0.5)
 				zones.append(p)
 				_tele(Kit.sector(game.world, 0.0, 2.0, 360, red), p)
 
@@ -337,7 +379,7 @@ func _place_line() -> void:
 	telegraphs[0].position = position + _forward() * 9.0 + Vector3(0, 0.05, 0)
 	telegraphs[0].rotation.y = rotation.y
 
-func _clear_telegraphs() -> void:
+func clear_telegraphs() -> void:
 	for t in telegraphs:
 		t.queue_free()
 	telegraphs.clear()
@@ -363,13 +405,13 @@ func _execute() -> void:
 			if to.length() < 6.0 * size and angle > deg_to_rad(85):
 				_hurt(24, position, "schwanz")
 		"charge":
-			_clear_telegraphs()
+			clear_telegraphs()
 			state = "active"
 			charge_left = 18.0
 			charge_hit = false
 			return
 		"beam":
-			_clear_telegraphs()
+			clear_telegraphs()
 			state = "active"
 			timer = 0.5
 			charge_hit = false
@@ -385,7 +427,7 @@ func _execute() -> void:
 					_hurt(20, p, "moerser")
 			game.shake(0.35)
 			recover = 0.8
-	_clear_telegraphs()
+	clear_telegraphs()
 	state = "recover"
 	timer = recover
 
@@ -401,7 +443,7 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 			charge_hit = true
 			_hurt(30, position, "strahl")
 		if timer <= 0.0:
-			_clear_telegraphs()
+			clear_telegraphs()
 			state = "recover"
 			timer = 1.2
 		return
@@ -414,11 +456,11 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 		charge_hit = true
 		_hurt(34, position - _forward(), "sturm")
 	# Lockt man ihn in einen Pylon, betäubt er sich selbst.
-	if game.smash_pylon(position + _forward() * radius):
+	if game.world.smash_pylon(position + _forward() * radius, room):
 		stagger = 0.0
 		knock_down(4.5, "IN PYLON GERAMMT")
 		game.shake(0.8)
-	elif charge_left <= 0.0 or not game.inside(position + _forward() * 0.3, radius):
+	elif charge_left <= 0.0 or not room.contains(position + _forward() * 0.3, radius) or room.blocked(position + _forward() * 0.3, radius):
 		state = "recover"
 		timer = 1.3
 

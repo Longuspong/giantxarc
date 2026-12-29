@@ -13,6 +13,7 @@ const FRAME := Color("4b5468")
 const CHROME := Color("e9edf3")
 const PHASE := Color("7de8d2")
 const SHIELD := Color("29b6d8")
+const OVERSHIELD := Color("8fe3f5")
 
 static func mat(color: Color, outline := 0.035, glow := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -78,3 +79,90 @@ static func yaw(dir: Vector3) -> float:
 
 static func flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0, v.z)
+
+## Sammelt viele Bauteile in ein Netz: ein Raum kostet so wenige Zeichenaufrufe.
+class Batch:
+	static var _shapes := {}
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+
+	## Einheitsform ohne Index mit flachen Normalen (Low-Poly-Kanten).
+	static func _shape(key: String, source: PrimitiveMesh) -> Array:
+		if not _shapes.has(key):
+			var arrays := source.get_mesh_arrays()
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var v := PackedVector3Array()
+			var n := PackedVector3Array()
+			for i in range(0, index.size(), 3):
+				var a := points[index[i]]
+				var b := points[index[i + 1]]
+				var c := points[index[i + 2]]
+				var normal := (c - a).cross(b - a)
+				if normal.length() < 0.00001:
+					continue
+				normal = normal.normalized()
+				v.append_array([a, b, c])
+				n.append_array([normal, normal, normal])
+			_shapes[key] = [v, n]
+		return _shapes[key]
+
+	func _add(shape: Array, color: Color, xf: Transform3D) -> void:
+		verts.append_array(xf * (shape[0] as PackedVector3Array))
+		normals.append_array(Transform3D(xf.basis.inverse().transposed()) * (shape[1] as PackedVector3Array))
+		var c := PackedColorArray()
+		c.resize(shape[0].size())
+		c.fill(color)
+		colors.append_array(c)
+
+	func box(size: Vector3, color: Color, pos: Vector3, rot := Vector3.ZERO) -> void:
+		_add(_shape("box", BoxMesh.new()), color, Transform3D(Basis.from_euler(rot) * Basis.from_scale(size), pos))
+
+	func cyl(bottom: float, top: float, height: float, color: Color, pos: Vector3, sides := 8, rot := Vector3.ZERO) -> void:
+		var big: float = max(bottom, top, 0.001)
+		var source := CylinderMesh.new()
+		source.bottom_radius = bottom / big
+		source.top_radius = top / big
+		source.height = 1.0
+		source.radial_segments = sides
+		source.rings = 0
+		_add(_shape("cyl%d_%.2f_%.2f" % [sides, bottom / big, top / big], source), color,
+			Transform3D(Basis.from_euler(rot) * Basis.from_scale(Vector3(big, height, big)), pos))
+
+	func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
+		# Vorderseite zur Normale drehen, sonst wird das Dreieck von hinten beleuchtet.
+		if (c - a).cross(b - a).dot(normal) < 0.0:
+			var swap := b
+			b = c
+			c = swap
+		verts.append_array([a, b, c])
+		normals.append_array([normal, normal, normal])
+		colors.append_array([color, color, color])
+
+	func commit(parent: Node3D, material: Material) -> MeshInstance3D:
+		if verts.is_empty():
+			return null
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = material
+		parent.add_child(mi)
+		return mi
+
+## Material für Batch-Netze. kind: "toon", "ground" (beidseitig), "glow", "ink" (Umriss).
+static func batch_mat(kind: String) -> StandardMaterial3D:
+	var m := mat(Color.WHITE, 0.0, kind in ["glow", "ink"])
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	if kind == "ink":
+		m.cull_mode = BaseMaterial3D.CULL_FRONT
+	elif kind == "ground":
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m

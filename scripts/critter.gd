@@ -5,10 +5,16 @@ extends Node3D
 
 const RADIUS := 0.45
 const DAMAGE := 6.0
+const NOTICE := 9.0
+const GIVE_UP := 16.0
 
 var game
+var room: Room
+var pack: Array = []      # Rudel: greift einer an, kommen alle
+var den := Vector3.ZERO
+var roam_goal := Vector3.ZERO
 var hp := 75.0
-var state := "walk"   # walk, windup, leap, rest, dead
+var state := "roam"   # roam, walk, windup, leap, rest, dead
 var timer := 1.0
 var dir := Vector3.FORWARD
 var knock := Vector3.ZERO
@@ -21,6 +27,8 @@ var eye: MeshInstance3D
 func _ready() -> void:
 	side = 1.0 if randf() < 0.5 else -1.0
 	timer = randf_range(0.8, 2.2)
+	roam_goal = position
+	Kit.sector(self, 0.0, 0.5, 360, Color(Kit.INK, 0.22), 8).position.y = 0.03
 	body = Node3D.new()
 	add_child(body)
 	for x in [-0.28, 0.28]:
@@ -43,7 +51,14 @@ func _physics_process(delta: float) -> void:
 	timer -= delta
 	body.position.y = 0.0
 	match state:
+		"roam":
+			_roam(delta)
+			if to.length() < NOTICE and room.contains(player.position, -1.0):
+				alarm()
 		"walk":
+			if to.length() > GIVE_UP:
+				state = "roam"
+				roam_goal = den
 			# Umkreisen statt stumpf hinlaufen.
 			var want := to.normalized()
 			if to.length() < 3.5:
@@ -77,7 +92,23 @@ func _physics_process(delta: float) -> void:
 			if timer <= 0.0:
 				state = "walk"
 				timer = randf_range(0.8, 2.2)
-	position = game.confine(position, RADIUS)
+	position = game.world.confine(position, RADIUS, room)
+
+func alarm() -> void:
+	for c in pack:
+		if c.state == "roam":
+			c.state = "walk"
+			c.timer = randf_range(0.6, 2.0)
+
+func _roam(delta: float) -> void:
+	var way := Kit.flat(roam_goal - position)
+	if way.length() > 0.4:
+		position += way.normalized() * 1.5 * delta
+		rotation.y = Kit.yaw(way)
+		body.position.y = abs(sin(Time.get_ticks_msec() * 0.009 + side)) * 0.08
+	elif timer <= 0.0:
+		timer = randf_range(1.0, 4.0)
+		roam_goal = game.world.confine(den + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), RADIUS, room)
 
 func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: float) -> bool:
 	if state == "dead":
@@ -87,6 +118,7 @@ func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: flo
 		return false
 	if arc < 360 and to.length() > 1.0 and facing.angle_to(to) > deg_to_rad(arc * 0.5):
 		return false
+	alarm()
 	hp -= dmg
 	knock = to.normalized() * 7.0
 	eye.visible = true

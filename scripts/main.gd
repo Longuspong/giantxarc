@@ -1,14 +1,15 @@
 extends Node3D
 ## Spielablauf: Zuhause (bauen, Auftrag) -> Welt erkunden -> jagen -> heim.
+## Räume, Gänge, Nest und Gegner liegen in world.gd.
 
 const CAM_YAW := PI / 4.0
 const SAVE_PATH := "user://save2.json"
-const GIANT_STAY := 45.0
-const RESPAWN := 90.0
 
 var player: Player
-var critters: Array = []
-var boss: Boss
+var critters: Array:
+	get: return world.critters
+var boss: Boss:
+	get: return world.boss
 var hud: Hud
 var touch: TouchControls
 var cam: Camera3D
@@ -18,24 +19,24 @@ var over := true
 var hunt_time := 0.0
 var hunt_id := 0
 var shake_amount := 0.0
-var pylons: Array = []
-var world: Node3D
+var world: World
 var use_touch := false
 var using_pad := false
 var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "hammer": 0},
-	"owned": [], "slots": {"blades": [], "hammer": []}, "found": [], "weapon": "blades"}
-var room := {}          # aktueller Raum
-var room_id := ""       # Oberwelt-Schlüssel, im Nest ""
-var nest: Array = []
-var nest_spot := ""
-var nest_depth := -1
-var gates: Array = []   # {"pos", "dir", "to"}
-var gate_lock := 0.0
-var giant := {}         # Zustand des wandernden Giants
+	"owned": [], "slots": {"blades": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"]}
+var room: Room:
+	get: return world.room
 var order_active := false
 var rng := RandomNumberGenerator.new()
 var fps_timer := 0.0
 var home_button: Button
+var iris: Iris
+var travelling := false
+var cam_focus := Vector3.ZERO
+var cam_boss := 0.0         # 0 = nur Spieler, 1 = Spieler und Giant im Bild
+var cam_offset := Vector3.ZERO
+var env: Environment
+var title := {"text": "", "sub": "", "time": 0.0}
 
 func _ready() -> void:
 	_setup_input()
@@ -57,7 +58,13 @@ func _ready() -> void:
 	home_button.focus_mode = Control.FOCUS_NONE
 	home_button.pressed.connect(open_home, CONNECT_DEFERRED)
 	ui.add_child(home_button)
+	world = World.new()
+	world.game = self
+	add_child(world)
+	iris = Iris.new()
+	add_child(iris)
 	new_trip()
+	iris.open(_player_on_screen())
 
 # ---------------------------------------------------------------- Aufbau
 
@@ -85,14 +92,15 @@ func _setup_input() -> void:
 			InputMap.action_add_event(action, m)
 
 func _setup_stage() -> void:
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color("8f846c")
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color("fdf8ef")
-	env.environment.ambient_light_energy = 0.45
-	add_child(env)
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(Rooms.WORLD.home.sky)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("fdf8ef")
+	env.ambient_light_energy = 0.45
+	var holder := WorldEnvironment.new()
+	holder.environment = env
+	add_child(holder)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-10), 0)
 	sun.light_energy = 0.7
@@ -103,21 +111,21 @@ func _setup_stage() -> void:
 	cam.rotation = Vector3(deg_to_rad(-40), CAM_YAW, 0)
 	cam.far = 200.0
 	add_child(cam)
-	_move_camera(Vector3.ZERO)
+	_move_camera()
 
-# ---------------------------------------------------------------- Ausflug und Räume
+# ---------------------------------------------------------------- Ausflug und Reisen
 
 ## Start zuhause: Nest und Giant werden neu verteilt.
 func new_trip() -> void:
 	_clear_all()
-	nest = Rooms.build_nest(rng)
-	nest_spot = Rooms.NEST_SPOTS[rng.randi() % Rooms.NEST_SPOTS.size()]
-	giant = {"step": rng.randi() % Rooms.ROUTE.size(), "timer": GIANT_STAY, "hp": -1.0, "broken": [], "dead": 0.0}
-	GameLog.add("ausflug", {"nest": nest_spot, "giant": Rooms.ROUTE[giant.step]})
 	player = Player.new()
 	player.game = self
 	_equip()
 	player.hp = player.max_hp
+	player.position = world.rooms.home.center + Room.to_world(Vector2(1.5, -2.0))
+	world.add_child(player)
+	world.start_trip()
+	GameLog.add("ausflug", {"nest": world.nest_spot, "giant": Rooms.ROUTE[world.giant.step]})
 	hud = Hud.new()
 	hud.game = self
 	ui.add_child(hud)
@@ -130,226 +138,72 @@ func new_trip() -> void:
 	cam.size = 15.0 if use_touch else 18.0
 	hunt_time = 0.0
 	over = false
-	enter_room("home", -1, "")
+	world.enter(world.rooms.home)
+	snap_camera()
 
 func _clear_all() -> void:
 	over = true
 	Engine.time_scale = 1.0
 	get_tree().paused = false
-	if player and is_instance_valid(player) and player.get_parent():
-		player.get_parent().remove_child(player)
-	for n in [menu, hud, touch, player, world]:
+	for n in [menu, hud, touch, player]:
 		if n and is_instance_valid(n):
 			n.queue_free()
 	menu = null
 	hud = null
 	touch = null
 	player = null
-	boss = null
-	critters.clear()
-	world = null
 	order_active = false
 
-## Raum wechseln. from_dir = Seite, durch die man hereinkommt ("" = Mitte).
-func enter_room(id: String, depth: int, from_dir: String) -> void:
-	_store_giant()
-	if player.get_parent():
-		player.get_parent().remove_child(player)
-	if world:
-		world.queue_free()
-	boss = null
-	critters.clear()
-	room_id = id
-	nest_depth = depth
-	room = nest[depth] if depth >= 0 else Rooms.WORLD[id]
-	_build_room()
-	world.add_child(player)
-	player.position = Vector3.ZERO if from_dir == "" else _gate_pos(from_dir) * ((room.radius - 3.5) / room.radius)
-	if id == "home" and from_dir == "":
-		player.position = Vector3(1.5, 0, 1.5)
-	gate_lock = 0.6
-	_spawn_enemy()
-	GameLog.add("raum", {"id": id if depth < 0 else "nest%d" % (depth + 1)})
-
-func _gate_pos(dir: String) -> Vector3:
-	var d: Vector2i = Rooms.DIRS[dir]
-	return Vector3(d.x, 0, -d.y).rotated(Vector3.UP, CAM_YAW) * room.radius
-
-func _build_room() -> void:
-	world = Node3D.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	pylons.clear()
-	gates.clear()
-	var r: float = room.radius
-	Kit.cyl(world, r + 0.8, 1.0, Color(room.ground), Vector3(0, -0.5, 0), 32, 0.12)
-	for k in [0.3, 0.65, 0.98]:
-		Kit.sector(world, r * k, r * k + 0.12, 360, Color(room.ground).darkened(0.12), 64).position.y = 0.01
-	var deco := RandomNumberGenerator.new()
-	deco.seed = hash(room.name)
-	for i in int(r * 1.3):
-		var a := TAU * i / int(r * 1.3) + deco.randf() * 0.15
-		var sz := Vector3(deco.randf_range(1, 3), deco.randf_range(0.6, 2.4), deco.randf_range(1, 2.5))
-		var rim := Vector3(sin(a), 0, cos(a)) * (r + 1.8)
-		var free := true
-		for dir in Rooms.DIRS:
-			if _has_exit(dir) and rim.distance_to(_gate_pos(dir)) < 4.5:
-				free = false
-		if free:
-			Kit.box(world, sz, [Kit.STEEL, Kit.FRAME, Color("b9ab93")][i % 3], rim + Vector3(0, sz.y * 0.3 - 0.6, 0), 0.05).rotation.y = a
-	for dir in Rooms.DIRS:
-		if _has_exit(dir):
-			_add_gate(dir, _gate_pos(dir) * ((r - 0.8) / r))
-	for i in room.pylons:
-		var a: float = TAU * i / room.pylons + PI / 3.0
-		var n := Node3D.new()
-		n.position = Vector3(sin(a), 0, cos(a)) * r * 0.55
-		world.add_child(n)
-		Kit.cyl(n, 1.0, 2.6, Kit.FRAME, Vector3(0, 1.3, 0), 6, 0.06)
-		Kit.cyl(n, 1.04, 0.3, Kit.SHIELD, Vector3(0, 2.2, 0), 6, 0.0, true)
-		pylons.append(n)
-	_add_landmark(room.landmark, Vector3(-1, 0, -1).normalized() * r * 0.72)
-	if nest_depth < 0 and room_id == nest_spot:
-		var p := Vector3(1, 0, -1).normalized() * r * 0.45
-		for k in 3:
-			Kit.cyl(world, 2.2 - k * 0.6, 0.7, Color("5d5468").darkened(k * 0.2), p + Vector3(0, 0.35 + k * 0.6, 0), 6, 0.07)
-		Kit.sector(world, 2.4, 2.9, 360, Color("7b61d1")).position += p
-		gates.append({"pos": p, "dir": "nest", "range": 3.0})
-	_add_tracks()
-
-func _has_exit(dir: String) -> bool:
-	if nest_depth >= 0:
-		return dir == room.back or dir == room.next
-	return Rooms.neighbor(room_id, dir) != ""
-
-func _add_gate(dir: String, pos: Vector3) -> void:
-	Kit.sector(world, 1.6, 2.1, 360, Kit.SHIELD).position += pos
-	var side := pos.normalized().cross(Vector3.UP)
-	for k in [-2.6, 2.6]:
-		Kit.box(world, Vector3(0.6, 3.0, 0.6), Kit.FRAME, pos + side * k + Vector3(0, 1.5, 0), 0.05)
-	gates.append({"pos": pos, "dir": dir, "range": 2.0})
-
-func _add_landmark(kind: String, p: Vector3) -> void:
-	match kind:
-		"house":
-			Kit.box(world, Vector3(4, 2.4, 3), Kit.CHROME, p + Vector3(0, 1.2, 0), 0.07)
-			Kit.box(world, Vector3(4.4, 0.6, 3.4), Kit.PLAYER, p + Vector3(0, 2.7, 0), 0.07)
-		"crane":
-			Kit.box(world, Vector3(0.8, 7, 0.8), Kit.F10, p + Vector3(0, 3.5, 0), 0.07)
-			Kit.box(world, Vector3(5, 0.6, 0.6), Kit.F10, p + Vector3(2, 6.8, 0), 0.07)
-		"mast":
-			Kit.cyl(world, 0.3, 8, Kit.CHROME, p + Vector3(0, 4, 0), 6, 0.07)
-			Kit.cyl(world, 1.2, 0.3, Kit.SHIELD, p + Vector3(0, 7.5, 0), 6, 0.05, true)
-		"tank":
-			Kit.cyl(world, 2.2, 3.5, Color("7fa8ad"), p + Vector3(0, 1.75, 0), 10, 0.07)
-		"rock":
-			for k in 3:
-				Kit.box(world, Vector3.ONE * (3.0 - k * 0.8), Color("8f6a58"), p + Vector3(k * 0.5, 1.0 + k * 1.6, 0), 0.07).rotation = Vector3(0.4 * k, k, 0.3)
-
-## Spuren zum Ausgang, hinter dem der Giant gerade ist (nur im Nachbarraum).
-func _add_tracks() -> void:
-	if nest_depth >= 0 or giant.dead > 0.0:
+## Ortswechsel hinter der Blende. into = Loch oder Lichtschacht, in dem man verschwindet.
+func travel(into: Vector3, action: Callable) -> void:
+	if travelling:
 		return
-	for dir in Rooms.DIRS:
-		if Rooms.neighbor(room_id, dir) == Rooms.ROUTE[giant.step]:
-			var end := _gate_pos(dir)
-			for k in 4:
-				var mark := Kit.sector(world, 0.0, 0.45, 360, Color(Kit.ENEMY, 0.8), 6)
-				mark.position += end * (0.35 + k * 0.12) + end.normalized().cross(Vector3.UP) * (0.5 if k % 2 == 0 else -0.5)
+	travelling = true
+	over = true
+	if touch:
+		touch.release_all()
+	if into != Vector3.INF:
+		var sink := player.create_tween().set_parallel()
+		sink.tween_property(player, "position", Vector3(into.x, -0.6, into.z), 0.34)
+		sink.tween_property(player, "scale", Vector3.ONE * 0.25, 0.38)
+	await iris.close(_player_on_screen())
+	action.call()
+	player.scale = Vector3.ONE
+	player.invuln = max(player.invuln, 1.0)
+	snap_camera()
+	over = false
+	await iris.open(_player_on_screen())
+	travelling = false
 
-func _spawn_enemy() -> void:
-	var variant := ""
-	if nest_depth >= 0:
-		variant = "" if room.get("cleared", false) else room.enemy
-	elif giant.dead <= 0.0 and Rooms.ROUTE[giant.step] == room_id:
-		variant = "giant"
-	elif room_id in ["field", "basin"]:
-		variant = "pack"
-	if variant == "":
-		return
-	if variant == "pack":
-		_spawn_pack()
-		return
-	boss = Boss.new()
-	boss.game = self
-	boss.variant = variant
-	boss.position = Vector3(-4, 0, -4)
-	boss.rotation.y = PI / 4.0
-	boss.timer = 2.0
-	world.add_child(boss)
-	if variant == "giant":
-		for id in giant.broken:
-			boss._break(id, true)
-		if giant.hp > 0.0:
-			boss.hp = giant.hp
-	GameLog.add("gegner", {"art": variant})
+func travel_home() -> void:
+	get_tree().paused = false
+	if menu:
+		menu.queue_free()
+		menu = null
+	travel(Vector3.INF, new_trip)
 
-func _spawn_pack() -> void:
-	var count := rng.randi_range(3, 5)
-	for i in count:
-		var c := Critter.new()
-		c.game = self
-		var a := TAU * i / count + rng.randf()
-		c.position = Vector3(sin(a), 0, cos(a)) * rng.randf_range(3.0, 6.0)
-		# Nicht direkt am Eingang auftauchen.
-		if c.position.distance_to(player.position) < 5.0:
-			c.position = -c.position
-		world.add_child(c)
-		critters.append(c)
-	GameLog.add("gegner", {"art": "rudel", "anzahl": count})
+func room_entered(r: Room) -> void:
+	GameLog.add("raum", {"id": r.id})
+	var fresh: bool = not r.id in save.visited and r.data.biome != "nest"
+	if fresh:
+		save.visited.append(r.id)
+		_store_save()
+		GameLog.add("entdeckt", {"id": r.id})
+	show_title(r.data.name, "Neu entdeckt" if fresh else "")
+	if r.id == "home" and (player.hp < player.max_hp or player.repairs < 3):
+		player.hp = player.max_hp
+		player.repairs = 3
+		popup(player.position, "Erholt", Kit.CHROME)
+
+func show_title(text: String, sub := "") -> void:
+	title = {"text": text, "sub": sub, "time": 2.6}
 
 func critter_died(c: Critter) -> void:
-	critters.erase(c)
+	world.critter_died(c)
 	gain("Schrott", 1)
 	save.credits += 2
 	GameLog.add("sieg", {"gegner": "schrottling"})
-	if critters.is_empty() and nest_depth >= 0:
-		room["cleared"] = true
 	_store_save()
-
-func _store_giant() -> void:
-	if boss and is_instance_valid(boss):
-		boss._clear_telegraphs()
-		if boss.variant == "giant" and boss.state != "dead":
-			giant.hp = boss.hp
-			giant.broken = boss.parts.keys().filter(func(id): return boss.broken(id))
-
-func _update_world(delta: float) -> void:
-	gate_lock = max(0.0, gate_lock - delta)
-	# Der Giant wandert auch, wenn sein Raum nicht gezeichnet wird.
-	if giant.dead > 0.0:
-		giant.dead -= delta
-		if giant.dead <= 0.0:
-			giant.hp = -1.0
-			giant.broken = []
-	elif not (boss and boss.variant == "giant"):
-		giant.timer -= delta
-		if giant.timer <= 0.0:
-			giant.timer = GIANT_STAY
-			giant.step = (giant.step + 1) % Rooms.ROUTE.size()
-	if gate_lock > 0.0:
-		return
-	for g in gates:
-		if Kit.flat(player.position - g.pos).length() < g.range:
-			_use_gate(g.dir)
-			return
-
-func _use_gate(dir: String) -> void:
-	var opposite := {"n": "s", "s": "n", "e": "w", "w": "e"}
-	if dir == "nest":
-		enter_room("", 0, nest[0].back)
-	elif nest_depth < 0:
-		enter_room(Rooms.neighbor(room_id, dir), -1, opposite[dir])
-	elif dir == room.next:
-		enter_room("", nest_depth + 1, nest[nest_depth + 1].back)
-	elif nest_depth == 0:
-		enter_room(nest_spot, -1, "")
-	else:
-		enter_room("", nest_depth - 1, nest[nest_depth - 1].next)
-
-func home_direction() -> Vector2:
-	var id := nest_spot if nest_depth >= 0 else room_id
-	return Vector2(Rooms.WORLD.home.pos - Rooms.WORLD[id].pos)
 
 # ---------------------------------------------------------------- Beute und Ereignisse
 
@@ -381,21 +235,18 @@ func enemy_died(b: Boss) -> void:
 		save.credits += 60
 		popup(player.position + Vector3(0, 1, 0), "AUFTRAG ERFÜLLT +60", Kit.F10)
 		GameLog.add("auftrag_erfuellt", {"zeit": int(hunt_time)})
-	if b.variant == "giant":
-		giant.dead = RESPAWN
-	if nest_depth >= 0:
-		room["cleared"] = true
+	world.boss_died(b)
 	_store_save()
 
 func player_died() -> void:
-	GameLog.add("tod", {"raum": room.name, "gegner": boss.variant if boss else ""})
+	GameLog.add("tod", {"raum": room.data.name, "gegner": boss.variant if boss else ""})
 	over = true
 	var trip := player
 	await get_tree().create_timer(1.4).timeout
 	if player != trip or not is_instance_valid(trip):
 		return
 	var box := _panel("MONARC AUSGEFALLEN", "Gebrochene Teile bleiben dir. Zurück nach Hause.")
-	_button(box, "Weiter", new_trip)
+	_button(box, "Weiter", travel_home)
 
 # ---------------------------------------------------------------- Zuhause
 
@@ -427,7 +278,7 @@ func _refit() -> void:
 	world.add_child(player)
 
 func open_home() -> void:
-	if room_id != "home":
+	if room.id != "home" or travelling:
 		return
 	over = true
 	if touch:
@@ -618,7 +469,7 @@ func pause() -> void:
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
 	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
-	_button(box, "Heimkehren", new_trip)
+	_button(box, "Heimkehren", travel_home)
 
 func resume() -> void:
 	if menu:
@@ -630,12 +481,14 @@ func resume() -> void:
 
 ## Android-Zurück und Wechsel in den Hintergrund.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and travelling:
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if get_tree().paused:
 			resume()
 		elif not over:
 			pause()
-		elif menu and room_id == "home" and player.state != "dead":
+		elif menu and room.id == "home" and player.state != "dead":
 			close_home()
 		else:
 			get_tree().quit()
@@ -671,23 +524,44 @@ func _process(delta: float) -> void:
 		return
 	if not over:
 		hunt_time += delta
-		_update_world(delta)
+		world.update(delta, cam_focus)
+		title.time -= delta
 		fps_timer += delta
 		if fps_timer > 30.0:
 			fps_timer = 0.0
-			GameLog.add("fps", {"fps": Engine.get_frames_per_second(), "raum": room.name})
+			GameLog.add("fps", {"fps": Engine.get_frames_per_second(), "raum": room.data.name})
 	if home_button:
-		home_button.visible = room_id == "home" and not over
+		home_button.visible = room.id == "home" and not over
 	shake_amount = max(0.0, shake_amount - delta * 1.8)
-	var focus := Vector3.ZERO
-	if player:
-		focus = player.position
-		if boss and is_instance_valid(boss) and boss.position.distance_to(player.position) < 16.0:
-			focus = player.position.lerp(boss.position, 0.45 if use_touch else 0.35)
-	_move_camera(focus)
+	# Hintergrund gleitet in die Stimmung des neuen Raums.
+	env.background_color = env.background_color.lerp(Color(room.data.sky), 1.0 - exp(-1.8 * delta))
+	if not travelling or not over:
+		cam_focus = cam_focus.lerp(_camera_goal(delta), 1.0 - exp(-7.0 * delta))
+	_move_camera()
 
-func _move_camera(focus: Vector3) -> void:
-	cam.position = focus + cam.basis.z * 60.0
+## Etwas voraus in Laufrichtung; im Kampf schwenkt sie weich zwischen Spieler und Giant.
+func _camera_goal(delta: float) -> Vector3:
+	var fighting := false
+	if boss and not boss.state in ["roam", "dead"]:
+		var off := Kit.flat(boss.position - player.position)
+		if off.length() < 18.0:
+			fighting = true
+			cam_offset = off * (0.45 if use_touch else 0.35)
+	cam_boss = move_toward(cam_boss, 1.0 if fighting else 0.0, delta * 1.1)
+	var ahead := player.facing * 2.2 if player.moving else Vector3.ZERO
+	return player.position + ahead.lerp(cam_offset, smoothstep(0.0, 1.0, cam_boss))
+
+func snap_camera() -> void:
+	cam_focus = player.position
+	cam_boss = 0.0
+	env.background_color = Color(room.data.sky)
+	_move_camera()
+
+func _player_on_screen() -> Vector2:
+	return cam.unproject_position(player.position + Vector3(0, 0.8, 0))
+
+func _move_camera() -> void:
+	cam.position = cam_focus + cam.basis.z * 60.0
 	cam.h_offset = randf_range(-1, 1) * shake_amount * 0.4
 	cam.v_offset = randf_range(-1, 1) * shake_amount * 0.4
 
@@ -706,27 +580,6 @@ func aim_direction(p: Player) -> Vector3:
 	var mouse := get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP, 1.0).intersects_ray(cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))
 	return Vector3.ZERO if hit == null else Kit.flat(hit - p.position).normalized()
-
-func inside(pos: Vector3, radius: float) -> bool:
-	return Kit.flat(pos).length() <= room.radius - radius
-
-func confine(pos: Vector3, radius: float) -> Vector3:
-	var f := Kit.flat(pos).limit_length(room.radius - radius)
-	for n in pylons:
-		var off: Vector3 = f - n.position
-		if off.length() < 1.0 + radius:
-			f = n.position + off.normalized() * (1.0 + radius)
-	f.y = 0.0
-	return f
-
-func smash_pylon(pos: Vector3) -> bool:
-	for n in pylons:
-		if Kit.flat(pos - n.position).length() < 1.9:
-			burst(n.position + Vector3(0, 1.5, 0), Kit.SHIELD, 20)
-			pylons.erase(n)
-			n.queue_free()
-			return true
-	return false
 
 # ---------------------------------------------------------------- Effekte
 

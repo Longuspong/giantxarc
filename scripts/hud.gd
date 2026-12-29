@@ -11,10 +11,12 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	queue_redraw()
 
-func _text(pos: Vector2, text: String, size_px: int, color := Kit.INK, center := false) -> void:
+func _text(pos: Vector2, text: String, size_px: int, color := Kit.INK, center := false, halo := false) -> void:
 	var font := ThemeDB.fallback_font
 	if center:
 		pos.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5
+	if halo:  # frei über der Welt, auch auf dunklem Boden lesbar
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 8, Color("fdf8ef"))
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, color)
 
 func _bar(rect: Rect2, value: float, color: Color) -> void:
@@ -31,6 +33,8 @@ func _draw() -> void:
 		return
 	var p: Player = game.player
 	var b: Boss = game.boss
+	if b and b.state == "roam":
+		b = null  # noch nicht im Kampf
 	var mg: Vector3 = game.touch.margins() if game.touch else Vector3.ZERO
 	var w := size.x
 	var h := size.y
@@ -41,7 +45,7 @@ func _draw() -> void:
 		# Zwischen Monarc-Tafel links und Pause-Knopf rechts.
 		bx = clamp(bx, 372.0 + mg.x, w - mg.y - 362.0 - bw)
 	var right := w - mg.y
-	_text(Vector2(bx + bw * 0.5, h - 40), game.room.name, 20, Kit.INK, true)
+	_text(Vector2(bx + bw * 0.5, h - 40), game.room.data.name, 20, Kit.INK, true, true)
 	if b:
 		_plate(Rect2(bx - 14, 10, bw + 28, 78))
 		_text(Vector2(bx + bw * 0.5, 34), b.VARIANTS[b.variant].name + ("  [OVERCLOCK]" if b.overclock else ""), 22, Kit.DANGER if b.overclock else Kit.INK, true)
@@ -56,18 +60,19 @@ func _draw() -> void:
 			_text(Vector2(right - 250, y), mark + part.name, 18, Color("8a5f00") if b.broken(id) else Kit.INK)
 			y += 30.0
 	_compass(Vector2(right - 62, 222))
+	_title(Vector2(w * 0.5, h * 0.3))
 	if game.order_active:
-		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: Erlege einen Rammbock", 16, Kit.INK, true)
+		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: Erlege einen Rammbock", 16, Kit.INK, true, true)
 
 	var t := int(game.hunt_time)
 	var top := h - 168.0
 	if game.touch:
 		top = 10.0
-		_text(Vector2(mg.x + 24, 196), "%02d:%02d" % [t / 60, t % 60], 26)
+		_text(Vector2(mg.x + 24, 196), "%02d:%02d" % [t / 60, t % 60], 26, Kit.INK, false, true)
 		# Am Touchscreen rückt die Tafel aus Notch und Rundung.
 		draw_set_transform(Vector2(mg.x, 0))
 	else:
-		_text(Vector2(20, 34), "%02d:%02d" % [t / 60, t % 60], 26)
+		_text(Vector2(20, 34), "%02d:%02d" % [t / 60, t % 60], 26, Kit.INK, false, true)
 	_plate(Rect2(12, top, 340, 108 if game.touch else 156))
 	_text(Vector2(24, top + 26), "MONARC · " + Weapons.DEFS[p.weapon].name, 18)
 	_bar(Rect2(24, top + 36, 316, 20), p.hp / p.max_hp, Kit.PLAYER)
@@ -95,9 +100,22 @@ func _compass(c: Vector2) -> void:
 	draw_circle(c, 44, Color(1.0, 0.988, 0.961, 0.88))
 	draw_arc(c, 44, 0, TAU, 9, Kit.INK, 2.0)
 	_text(c + Vector2(0, -24), "N", 16, Kit.DANGER, true)
-	var to: Vector2 = game.home_direction()
+	var to: Vector2 = game.world.home_direction()
 	if to == Vector2.ZERO:
 		return
 	var d := Vector2(to.x, -to.y).normalized()
 	var side := d.orthogonal()
 	draw_colored_polygon(PackedVector2Array([c + d * 32, c + side * 9, c - side * 9]), Kit.PLAYER)
+
+## Ortsname beim Betreten eines Raums.
+func _title(c: Vector2) -> void:
+	var t: float = game.title.time
+	if t <= 0.0:
+		return
+	var a: float = min(1.0, t / 0.6) * clampf((2.6 - t) / 0.25, 0.0, 1.0)
+	var font := ThemeDB.fallback_font
+	for line in [[game.title.text.to_upper(), 46, 0.0, Color("fdf8ef")], [game.title.sub, 22, 36.0, Kit.F10]]:
+		var size_px: int = line[1]
+		var x: float = c.x - font.get_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5
+		draw_string_outline(font, Vector2(x, c.y + line[2]), line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 12, Color(Kit.INK, a))
+		draw_string(font, Vector2(x, c.y + line[2]), line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(line[3], a))

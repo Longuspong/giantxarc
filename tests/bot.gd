@@ -1,21 +1,34 @@
 extends SceneTree
-## Rauchtest: läuft die Welt ab, jagt Giant und Alpha, baut und zerlegt.
-## godot --headless --fixed-fps 60 -s tests/bot.gd  (mit Fenster: -- --shots=<ordner>)
+## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis. Alle zusammen: tests/run.sh
+## godot --headless --fixed-fps 60 -s tests/bot.gd -- --part=welt [--shots=<ordner>]
+## Eigenes XDG_DATA_HOME verwenden: der Test löscht den Spielstand.
 
 var shots := ""
+var part := "welt"
 var failed := false
 var game
+var max_step := 0.0       # größter Sprung von Spieler oder Kamera je Bild
+var last_pos := Vector3.ZERO
+var last_cam := Vector3.ZERO
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots = a.trim_prefix("--shots=")
+		if a.begins_with("--part="):
+			part = a.trim_prefix("--part=")
 	_run()
 
 func _shot(name: String) -> void:
-	if shots != "":
-		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
+	if shots == "":
+		return
+	# Nur für Bilder zeichnen (braucht --fixed-fps); spart Zeit ohne Grafikkarte.
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 func _check(what: String, value: bool) -> void:
 	print("%s: %s" % [what, "ok" if value else "FEHLER"])
@@ -25,135 +38,251 @@ func _frames(n: int) -> void:
 	for i in n:
 		await physics_frame
 
-## Läuft durch das Tor in Richtung dir.
-func _go(dir: String) -> void:
-	# Trefferstopp läuft in Echtzeit, der Test schneller: erst abwarten.
-	while Engine.time_scale < 1.0:
+func _release() -> void:
+	for a in ["left", "right", "up", "down", "attack", "heavy"]:
+		Input.action_release(a)
+
+func _steer(goal: Vector3) -> float:
+	var to: Vector3 = Kit.flat(goal - game.player.position)
+	var side: Vector2 = Vector2(to.x, to.z).rotated(game.CAM_YAW).normalized()
+	for a in ["left", "right", "up", "down"]:
+		Input.action_release(a)
+	Input.action_press("right" if side.x > 0 else "left", abs(side.x))
+	Input.action_press("down" if side.y > 0 else "up", abs(side.y))
+	return to.length()
+
+func _walk(goal: Vector3, near := 1.0) -> bool:
+	var frames := 0
+	last_pos = game.player.position
+	last_cam = game.cam_focus
+	while _steer(goal) > near:
+		game.player.hp = game.player.max_hp
 		await physics_frame
-	await _frames(90)
-	for g in game.gates:
-		if g.dir == dir:
-			game.player.position = g.pos
-	await _frames(3)
+		max_step = max(max_step, game.player.position.distance_to(last_pos), game.cam_focus.distance_to(last_cam))
+		last_pos = game.player.position
+		last_cam = game.cam_focus
+		frames += 1
+		if frames > 60 * 25:
+			_release()
+			print("  hängt bei ", game.player.position, " Ziel ", goal)
+			return false
+	_release()
+	return true
+
+## Zu Fuß durch den Gang in den Nachbarraum.
+func _go(to: Room, shot := "") -> bool:
+	var from: Room = game.room
+	for l in from.links:
+		if from.other(l) != to:
+			continue
+		var pts: PackedVector2Array = l.pts.duplicate()
+		if l.b == from:
+			pts.reverse()
+		for i in pts.size():
+			if not await _walk(Vector3(pts[i].x, 0, pts[i].y), 1.2):
+				return false
+			if i == 7 and shot != "":
+				await _shot(shot)
+		await _walk(to.center + (Vector3(pts[-1].x, 0, pts[-1].y) - to.center) * 0.8, 1.2)
+	return game.room == to
+
+func _wait_travel() -> void:
+	var frames := 0
+	while game.travelling and frames < 600:
+		await physics_frame
+		frames += 1
 
 func _fight() -> void:
 	var frames := 0
 	while frames < 60 * 300:
-		var target = game.boss if game.boss and game.boss.state != "dead" else (game.critters[0] if game.critters else null)
+		var here: Array = game.critters.filter(func(c): return c.room == game.room)
+		var target = game.boss if game.boss and game.boss.state != "dead" and game.boss.room == game.room else (here[0] if here else null)
 		if not target:
 			break
 		var p: Player = game.player
 		p.hp = p.max_hp
 		game.using_pad = true
-		var to: Vector3 = target.position - p.position
-		var side: Vector2 = Vector2(to.x, to.z).rotated(game.CAM_YAW).normalized()
-		for a in ["left", "right", "up", "down"]:
-			Input.action_release(a)
-		if to.length() > (3.6 * target.size if target is Boss else 1.8):
-			Input.action_press("right" if side.x > 0 else "left", abs(side.x))
-			Input.action_press("down" if side.y > 0 else "up", abs(side.y))
-		if frames % 8 == 0:
+		var dist := _steer(target.position)
+		if dist <= (3.6 * target.size if target is Boss else 1.8):
+			for a in ["left", "right", "up", "down"]:
+				Input.action_release(a)
+		if frames % 8 == 0 and dist < 6.0:  # sonst schlägt er nur in die Luft
 			Input.action_press("heavy" if p.weapon == "blades" and p.meter >= 100.0 else "attack")
 		elif frames % 8 == 4:
 			Input.action_release("attack")
 			Input.action_release("heavy")
-		# Ohne Tore: die Arena-Ausgänge sollen den Kampf nicht beenden.
-		game.gate_lock = 1.0
 		await physics_frame
 		frames += 1
-		if frames == 400:
+		if frames == 500 and target is Boss:
 			await _shot("kampf")
-	for a in ["left", "right", "up", "down", "attack", "heavy"]:
-		Input.action_release(a)
-	_check("Sieg", (not game.boss or game.boss.state == "dead") and game.critters.is_empty())
+	_release()
+	while Engine.time_scale < 1.0:
+		await physics_frame
+	_check("Sieg", frames < 60 * 300)
+
+func _set_giant(id: String) -> void:
+	game.world.giant.step = Rooms.ROUTE.find(id)
+	game.world.giant.timer = 9999.0
+	game.world._draw_tracks()
 
 func _run() -> void:
-	game = load("res://main.tscn").instantiate()
-	var old_save := FileAccess.get_file_as_string("user://save2.json") if FileAccess.file_exists("user://save2.json") else ""
 	DirAccess.remove_absolute("user://save2.json")
+	var t0 := Time.get_ticks_msec()
+	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
-	await _frames(10)
+	await process_frame
+	print("Weltaufbau: %d ms" % (Time.get_ticks_msec() - t0))
+	if shots != "":
+		RenderingServer.render_loop_enabled = false
+	var w: World = game.world
+	await _frames(60)
+	match part:
+		"welt": await _part_welt(w)
+		"jagd": await _part_jagd(w)
+		"nest": await _part_nest(w)
+		"basis": await _part_basis(w)
+	print("Teil %s: %s" % [part, "FEHLER" if failed else "bestanden"])
+	quit(1 if failed else 0)
+
+func _part_welt(w: World) -> void:
 	await _shot("zuhause")
-	_check("Start zuhause", game.room_id == "home" and game.boss == null)
-	game.giant.step = 1
-	await _go("n")
+	if shots != "":
+		game.cam.size = 190.0
+		game.cam_focus = Room.to_world(Vector2(12, 92))
+		game.set_process(false)
+		game._move_camera()
+		await _shot("uebersicht")
+		game.set_process(true)
+		game.cam.size = 15.0
+		game.snap_camera()
+	_check("Start zuhause", game.room.id == "home" and game.boss == null)
+	# Rundgang: jeder Raum zu Fuß, ohne Sprung.
+	_set_giant("pipes")
+	_check("Zuhause -> Schrottfeld", await _go(w.rooms.field, "gang_field"))
+	await _shot("raum_field")
 	_check("Rudel ohne Giant", game.critters.size() >= 3 and game.boss == null)
-	await _frames(90)
-	await _shot("rudel")
 	await _fight()
-	await _go("s")
-	game.giant.step = 0
-	await _go("n")
-	_check("Schrottfeld mit Giant", game.room_id == "field" and game.boss.variant == "giant")
+	_check("Raum geleert", w.rooms.field.cleared)
+	_check("-> Pylonenhain", await _go(w.rooms.grove, "gang_grove"))
+	await _shot("raum_grove")
+	_check("-> Kraterrand", await _go(w.rooms.crater, "gang_crater"))
+	await _shot("raum_crater")
+	_check("-> Frachterwrack", await _go(w.rooms.wreck, "gang_wreck"))
+	await _shot("raum_wreck")
+	_check("-> zurück Kraterrand", await _go(w.rooms.crater))
+	_check("Giant streift ahnungslos", game.boss == null or game.boss.state == "roam")
+	_check("-> Röhrenwerk", await _go(w.rooms.pipes, "gang_pipes"))
+	await _shot("raum_pipes")
+	_check("Giant hier", game.boss != null and game.boss.room == w.rooms.pipes)
+	_check("-> Kühlbecken", await _go(w.rooms.basin, "gang_basin"))
+	await _shot("raum_basin")
+	_check("-> Schrottfeld", await _go(w.rooms.field))
+	_check("Keine Sprünge (max %.2f m je Bild)" % max_step, max_step < 0.6)
+	_check("Alle Orte entdeckt", game.save.visited.size() == 7)
+
+func _part_jagd(w: World) -> void:
+	_set_giant("grove")
+	await _go(w.rooms.field)
+	# Giant: Schaden bleibt, wenn man flieht und wiederkommt.
+	_set_giant("grove")
+	await _go(w.rooms.grove)
 	game.boss.hp -= 100.0
 	var hp: float = game.boss.hp
-	await _go("s")
-	await _go("n")
-	_check("Giant behält Schaden", is_equal_approx(game.boss.hp, hp))
+	await _go(w.rooms.field)
+	await _walk(w.rooms.field.mouth(w.rooms.home))
+	await _frames(120)
+	_check("Giant schläft außer Sicht", game.boss == null)
+	await _go(w.rooms.grove)
+	_check("Giant behält Schaden", game.boss != null and is_equal_approx(game.boss.hp, hp))
 	await _fight()
 	_check("Teile als Material", game.save.materials.get("Alpha-Kern", 0) == 1)
-	var spot: String = game.nest_spot
-	await _frames(90)
-	var path := {"basin": ["w"], "grove": ["e"], "crater": ["e", "n"]}
-	game.boss = null if not is_instance_valid(game.boss) else game.boss
-	for dir in path[spot]:
-		await _go(dir)
-	_check("Am Nestplatz", game.room_id == spot)
+
+func _part_nest(w: World) -> void:
+	_set_giant("pipes")
+	await _go(w.rooms.field)
+	await _go(w.rooms.grove)
+	w._clear_nest()
+	w._place_nest("grove")
+	await _shot("nestplatz_fern")
+	await _walk(w.rooms.grove.nest_pos + Kit.flat(w.rooms.grove.center - w.rooms.grove.nest_pos).normalized() * 4.0)
 	await _shot("nestplatz")
-	await _go("nest")
-	_check("Im Nest", game.nest_depth == 0)
-	for depth in 3:
-		await _shot("nest%d" % depth)
+	await _walk(w.rooms.grove.nest_pos, 1.6)
+	await _frames(12)
+	await _shot("blende")
+	await _wait_travel()
+	_check("Im Nest", w.in_nest() and w.depth() == 0)
+	max_step = 0.0
+	for d in 3:
+		await _shot("nest%d" % d)
 		await _fight()
-		if depth < 2:
-			await _go(game.room.next)
-			_check("Nest Tiefe %d" % (depth + 2), game.nest_depth == depth + 1)
-	await _go(game.room.back)
-	_check("Zurück aus Tiefe 3", game.nest_depth == 1)
-	game.save.materials = {"Schrott": 30, "Sägeblatt": 1, "Alpha-Servo": 3, "Rammschild-Segment": 2, "Alpha-Kern": 1}
-	game.new_trip()
+		if d < 2:
+			_check("Nest Tiefe %d" % (d + 2), await _go(w.nest_rooms[d + 1], "nestgang%d" % d))
+	_check("Keine Sprünge im Nest (max %.2f)" % max_step, max_step < 0.6)
+	var lift: Dictionary = w.portals[-1]
+	await _walk(lift.pos + Kit.flat(game.player.position - lift.pos).normalized() * 4.0)
 	await _frames(5)
+	await _shot("aufstieg")
+	await _walk(lift.pos, 1.3)
+	await _frames(5)
+	await _wait_travel()
+	_check("Aufstieg endet am Nesteingang", game.room == w.rooms.grove and game.player.position.distance_to(w.rooms.grove.nest_pos) < 5.0)
+	await _frames(120)
+	_check("Kein Zurückfallen ins Nest", game.room == w.rooms.grove and not game.travelling)
+	await _walk(w.rooms.grove.center)
+	await _walk(w.rooms.grove.nest_pos, 1.6)
+	await _frames(30)
+	_check("Geräumtes Nest bleibt zu", not w.in_nest())
+	w.nest_timer = 0.1
+	await _go(w.rooms.field)
+	await _go(w.rooms.home)
+	await _frames(60)
+	_check("Neues Nest woanders", w.nest_spot != "grove" and w.nest_state == "open")
+	_check("Zuhause erholt", game.player.repairs == 3)
+
+func _part_basis(w: World) -> void:
+	# Werkbank.
+	game.save.materials = {"Schrott": 30, "Sägeblatt": 1, "Alpha-Servo": 3, "Rammschild-Segment": 2, "Alpha-Kern": 1}
+	game.travel_home()
+	await _wait_travel()
 	game.open_home()
 	game._craft("saw")
 	game._craft("servo")
 	game._toggle("saw")
 	game._toggle("servo")
 	_check("Kombi entdeckt", "chainsaw" in game.save.found and "chainsaw" in game.player.combos)
-	await _frames(5)
-	await _shot("werkbank")
 	var credits: int = game.save.credits
 	game._dismantle("saw")
 	_check("Zerlegen gibt alles zurück", game.save.materials["Sägeblatt"] == 1 and game.save.credits == credits - 10)
 	game._swap_weapon()
 	game.close_home()
 	_check("Hammer ausgerüstet", game.player.weapon == "hammer")
-	game.giant.step = 0
-	await _go("n")
-	await _fight()
-	game.new_trip()
-	game.giant.step = 0
-	await _go("n")
-	game.player.position = Vector3(4, 0, 4)
+	_set_giant("field")
+	await _go(w.rooms.field)
 	Input.action_press("heavy")
 	await _frames(130)
 	_check("Hammer voll geladen", game.player.charge_level() == 3 and game.player.charge_label.visible)
-	await _shot("laden")
 	Input.action_release("heavy")
+	await _fight()
+
+	# Der Giant kommt durch den Gang, wenn man in seinem nächsten Raum wartet.
+	game.new_trip()
+	_set_giant("basin")
+	await _go(w.rooms.field)
+	await _walk(w.rooms.field.mouth(w.rooms.grove), 2.0)
 	await _frames(60)
+	w.giant.timer = 0.1
+	await _frames(30)
+	_check("Giant wandert herein", game.boss != null and game.boss.room == w.rooms.field)
+
 	# Alpha-Dorn muss erreichbar sein: von vorn, nachdem der Kopf gebrochen ist.
 	var alpha := Boss.new()
 	alpha.game = game
+	alpha.room = w.rooms.field
 	alpha.variant = "alpha"
-	game.world.add_child(alpha)
+	w.add_child(alpha)
 	alpha.set_physics_process(false)
 	alpha._break("head", true)
-	var front := Vector3(0, 0, 4.5)
-	alpha.take_hit(front, Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0, "hammer")
+	alpha.take_hit(Vector3(0, 0, 4.5), Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0, "hammer")
 	_check("Alpha-Dorn treffbar", alpha.parts.spike.hp < 450.0)
 	alpha.queue_free()
 	_check("Log hat Einträge", GameLog.export_text().contains("kombi_entdeckt"))
-	if old_save == "":
-		DirAccess.remove_absolute("user://save2.json")
-	else:
-		FileAccess.open("user://save2.json", FileAccess.WRITE).store_string(old_save)
-	quit(1 if failed else 0)

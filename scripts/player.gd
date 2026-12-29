@@ -24,6 +24,7 @@ var overdrive := 0.0
 var module_cd := 0.0
 var repairs := 3
 var facing := Vector3(0, 0, 1)
+var moving := false
 
 var state := "idle"       # idle, attack, charge, dodge, hurt, repair, dead
 var timer := 0.0
@@ -104,6 +105,7 @@ func _physics_process(delta: float) -> void:
 	if state != "dodge":
 		stamina = min(MAX_STAMINA, stamina + 34.0 * delta)
 	var move := _move_input()
+	moving = move != Vector3.ZERO
 	var speed_mult := (1.3 if overdrive > 0.0 else 1.0) * (1.12 if "servo" in mods else 1.0)
 
 	# Am Touchscreen: Knopf halten führt die Kombo fort.
@@ -166,7 +168,7 @@ func _physics_process(delta: float) -> void:
 			if timer <= 0.0:
 				state = "idle"
 
-	position = game.confine(position, RADIUS)
+	position = game.world.walk(position, RADIUS)
 	_animate(delta)
 
 func _move_input() -> Vector3:

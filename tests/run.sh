@@ -1,0 +1,15 @@
+#!/bin/bash
+# Alle Testteile gleichzeitig, jeder mit eigenem Spielstand.
+# GODOT=/pfad/zu/godot tests/run.sh
+cd "$(dirname "$0")/.." || exit 1
+tmp=$(mktemp -d)
+pids=()
+for part in welt jagd nest basis; do
+	XDG_DATA_HOME="$tmp/$part" timeout 170 "${GODOT:-godot}" --headless --fixed-fps 60 -s tests/bot.gd -- --part=$part > "$tmp/$part.log" 2>&1 &
+	pids+=($!)
+done
+status=0
+for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+grep -hE "ok$|FEHLER|bestanden|hängt|SCRIPT ERROR|   at: .*gd|aufbau" "$tmp"/*.log
+rm -r "$tmp"
+exit $status
