@@ -80,7 +80,7 @@ static var DEFS := {
 		},
 		"pattern": {
 			"behind": ["whip", "whip", "leap"],
-			"near": ["claw", "claw", "spin", "leap"],
+			"near": ["claw", "claw", "spin", "leap", "zigzag", "wires"],
 			"far": ["leap", "leap", "zigzag", "wires"],
 		},
 	},

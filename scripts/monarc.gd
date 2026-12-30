@@ -228,17 +228,17 @@ func _build_blade(i: int) -> void:
 	var roll := Vector3(0, 0, -1.15 if i == 0 else 1.15)
 	var l := Limb.new()
 	# Griff mit Wicklung, parallel zur Schneide.
-	l.box(Vector3(0.075, 0.08, 0.42), Kit.FRAME, Vector3.ZERO)
-	for z in [-0.12, 0.0, 0.12]:
-		l.box(Vector3(0.085, 0.09, 0.05), BLUE, Vector3(0, 0, z))
-	# Rahmen um das Griffloch: hinten Haken, vorn Übergang in die Klinge.
-	l.prism([Vector2(-0.18, 0.08), Vector2(-0.32, 0.12), Vector2(-0.46, 0.06), Vector2(-0.36, -0.2), Vector2(-0.16, -0.34), Vector2(-0.16, -0.2), Vector2(-0.22, -0.08)], 0.09, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(-0.18, -0.2), Vector2(-0.18, -0.35), Vector2(0.28, -0.38), Vector2(0.28, -0.2)], 0.08, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.18, 0.08), Vector2(0.26, -0.2), Vector2(0.26, -0.38), Vector2(0.62, -0.32), Vector2(0.94, -0.14), Vector2(1.16, 0.2), Vector2(0.84, 0.08), Vector2(0.56, 0.03), Vector2(0.4, 0.14)], 0.08, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.34, -0.02), Vector2(0.34, -0.2), Vector2(0.62, -0.18), Vector2(0.86, -0.04), Vector2(0.58, -0.05)], 0.095, BLUE, Vector3.ZERO, roll, false)
+	l.box(Vector3(0.07, 0.07, 0.56), Kit.FRAME, Vector3.ZERO)
+	for z in [-0.17, 0.17]:
+		l.box(Vector3(0.08, 0.08, 0.05), BLUE, Vector3(0, 0, z))
+	# Rahmen um das Griffloch: hinten Haken, außen Steg, vorn Übergang in die Klinge.
+	l.prism([Vector2(-0.24, 0.07), Vector2(-0.4, 0.12), Vector2(-0.56, 0.08), Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(-0.2, -0.33), Vector2(-0.31, -0.12)], 0.09, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(-0.22, -0.33), Vector2(-0.22, -0.45), Vector2(0.3, -0.48), Vector2(0.3, -0.35)], 0.08, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.24, 0.07), Vector2(0.33, -0.12), Vector2(0.28, -0.34), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(0.88, 0.05), Vector2(0.6, 0.0), Vector2(0.44, 0.13)], 0.08, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.44, -0.04), Vector2(0.42, -0.27), Vector2(0.68, -0.25), Vector2(0.92, -0.08), Vector2(0.62, -0.08)], 0.095, BLUE, Vector3.ZERO, roll, false)
 	l.commit(g, mats)
 	var e := Limb.new()
-	e.light_prism([Vector2(-0.36, -0.2), Vector2(-0.16, -0.34), Vector2(0.28, -0.38), Vector2(0.62, -0.32), Vector2(0.94, -0.14), Vector2(1.16, 0.2), Vector2(1.04, -0.16), Vector2(0.68, -0.42), Vector2(0.28, -0.5), Vector2(-0.18, -0.45)], 0.045, Kit.PHASE, Vector3.ZERO, roll)
+	e.light_prism([Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(1.1, -0.22), Vector2(0.72, -0.52), Vector2(0.28, -0.6), Vector2(-0.24, -0.55)], 0.045, Kit.PHASE, Vector3.ZERO, roll)
 	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
 
 ## Trennschwert: gerade, schmal und groß, mit kantiger Parierstange.

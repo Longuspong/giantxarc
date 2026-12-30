@@ -626,14 +626,13 @@ func _part_marder(w: World) -> void:
 		if Kit.flat(b.position - p.position).length() < 4.0:
 			_release()
 		await physics_frame
-		if b.position.distance_to(last_pos) > 0.6:
-			print("  Ruck ", b.state, " ", b.attack, " ", b.position.distance_to(last_pos), " Rand ", b.room.rim(b.position - b.room.center) - Kit.flat(b.position - b.room.center).length())
 		far = maxf(far, b.position.distance_to(last_pos))
 		last_pos = b.position
 		seen[b.attack] = true
 		if shots != "" and b.state in ["windup", "active", "hop"] and b.timer < 0.25 and not shots_taken.has(b.attack + b.state):
 			shots_taken[b.attack + b.state] = true
 			await _shot("marder_%s_%s" % [b.attack, b.state])
+			last_pos = b.position  # beim Aufnehmen vergehen mehrere Bilder
 		if not b.room.contains(b.position, 0.0):
 			_check("Bleibt in seinem Raum", false)
 			break
