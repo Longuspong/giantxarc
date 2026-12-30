@@ -1,7 +1,7 @@
 class_name World
 extends Node3D
 ## Die zusammenhängende Welt: alle Räume liegen an echten Orten, dazwischen laufen
-## Gänge. Gezeichnet wird nur, was die Kamera sieht; belebt (Gegner, Pylonen) sind
+## Gänge. Gezeichnet wird nur, was die Kamera sieht; belebt (Gegner) sind
 ## nur der aktuelle Raum und der, auf den man gerade zuläuft.
 
 const NEST_ORIGIN := Vector3(2000, 0, 0)
@@ -11,6 +11,8 @@ const GIANT_STAY := 45.0
 const GIANT_RESPAWN := 90.0
 const PACK_RESPAWN := 60.0
 const NEST_RESPAWN := 90.0
+const PYLON_MAX := 4
+const PYLON_TIME := 40.0     # danach versinkt ein stehen gebliebener Pylon
 const REARM := 6.5          # so weit muss man nach einer Reise weg sein, ehe das Portal wieder greift
 
 var game
@@ -132,6 +134,34 @@ func walk(pos: Vector3, r: float) -> Vector3:
 func confine(pos: Vector3, r: float, home: Room) -> Vector3:
 	return home.clamp_in(home.push_out(Kit.flat(pos), r), r)
 
+## Ein Mörsergeschoss bleibt als Pylon stecken. Ergebnis: stand der Platz frei?
+func plant_pylon(at: Vector3, home: Room) -> bool:
+	if home.pylons.size() >= PYLON_MAX or not home.contains(at, 1.5) or home.blocked(at, 2.0):
+		return false
+	if home.pylons.any(func(n): return Kit.flat(at - n.position).length() < 4.0):
+		return false
+	var n := Node3D.new()
+	n.position = Kit.flat(at)
+	add_child(n)
+	Kit.cyl(n, 0.95, 2.6, Kit.FRAME, Vector3(0, 1.1, 0), 6, 0.06).rotation = Vector3(0.09, game.rng.randf() * TAU, 0.07)
+	Kit.cyl(n, 1.0, 0.3, Kit.SHIELD, Vector3(0, 2.0, 0), 6, 0.0, true)
+	Kit.sector(n, 0.0, 1.6, 360, Color(Kit.INK, 0.25), 9).position.y = 0.03
+	home.pylons.append(n)
+	n.scale = Vector3(1, 0.1, 1)
+	n.create_tween().tween_property(n, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var t := n.create_tween()
+	t.tween_interval(PYLON_TIME)
+	t.tween_callback(sink_pylon.bind(n, home))
+	return true
+
+func sink_pylon(n: Node3D, home: Room) -> void:
+	if not n in home.pylons:
+		return
+	home.pylons.erase(n)
+	var t := n.create_tween()
+	t.tween_property(n, "position:y", -3.2, 0.8)
+	t.tween_callback(n.queue_free)
+
 func smash_pylon(pos: Vector3, home: Room) -> bool:
 	for n in home.pylons:
 		if Kit.flat(pos - n.position).length() < 1.9:
@@ -153,13 +183,6 @@ func home_direction() -> Vector2:
 
 func _wake(r: Room) -> void:
 	r.live = true
-	for p in r.pylon_spots:
-		var n := Node3D.new()
-		n.position = p
-		add_child(n)
-		Kit.cyl(n, 1.0, 2.6, Kit.FRAME, Vector3(0, 1.3, 0), 6, 0.06)
-		Kit.cyl(n, 1.04, 0.3, Kit.SHIELD, Vector3(0, 2.2, 0), 6, 0.0, true)
-		r.pylons.append(n)
 	if r.data.get("alpha", false):
 		if not r.cleared:
 			_spawn_boss(Rooms.NATIVE, true, r, _far_side(r), alpha)
@@ -233,6 +256,8 @@ func critter_died(c: Critter) -> void:
 		c.room.respawn_at = clock + PACK_RESPAWN
 
 func boss_died(b: Boss) -> void:
+	for n in b.room.pylons.duplicate():
+		sink_pylon(n, b.room)
 	if not b.alpha:
 		giants[b.id].dead = GIANT_RESPAWN
 		_draw_tracks(b.id)

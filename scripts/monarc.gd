@@ -91,11 +91,12 @@ func build(weapon_: String) -> void:
 		_build_leg(side)
 		_build_arm(side)
 	_build_scarf()
-	if weapon == "blades":
-		for i in 2:
-			_build_blade(i)
-	else:
-		_build_hammer()
+	match weapon:
+		"blades":
+			for i in 2:
+				_build_blade(i)
+		"sword": _build_sword()
+		"hammer": _build_hammer()
 
 func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
@@ -215,23 +216,50 @@ func _build_scarf() -> void:
 		scarf.append(at)
 		at = _joint(at, Vector3(0, -0.23, 0))
 
-## Trennklinge: geschwungener Stahlrücken, leuchtende Schneide.
-func _build_blade(i: int) -> void:
-	var g: Node3D = grip[i]
-	var roll := Vector3(0, 0, (0.95 if i == 0 else -0.95))
-	var l := Limb.new()
-	l.box(Vector3(0.075, 0.09, 0.32), Kit.FRAME, Vector3(0, 0, -0.03))
-	l.box(Vector3(0.085, 0.1, 0.05), BLUE, Vector3(0, 0, -0.2))
-	l.prism([Vector2(0.12, -0.2), Vector2(0.2, -0.17), Vector2(0.22, 0.12), Vector2(0.12, 0.16)], 0.12, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.2, 0.0), Vector2(0.22, 0.1), Vector2(0.62, 0.13), Vector2(1.02, 0.12), Vector2(1.44, 0.0), Vector2(1.0, 0.03)], 0.07, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.3, 0.05), Vector2(0.62, 0.085), Vector2(0.9, 0.08), Vector2(0.62, 0.045)], 0.085, BLUE, Vector3.ZERO, roll, false)
-	l.commit(g, mats)
-	# Eigenes Material, damit die Schneide im Überladen pulsieren kann.
+func _edge() -> StandardMaterial3D:
+	# Eigenes Material, damit die Schneide pulsieren kann.
 	if edge_mat == null:
 		edge_mat = Kit.batch_mat("glow")
+	return edge_mat
+
+## Doppelklinge: die Klinge läuft um die Faust herum, der Griff sitzt im Griffloch.
+func _build_blade(i: int) -> void:
+	var g: Node3D = grip[i]
+	var roll := Vector3(0, 0, -1.15 if i == 0 else 1.15)
+	var l := Limb.new()
+	# Griff mit Wicklung, parallel zur Schneide.
+	l.box(Vector3(0.075, 0.08, 0.42), Kit.FRAME, Vector3.ZERO)
+	for z in [-0.12, 0.0, 0.12]:
+		l.box(Vector3(0.085, 0.09, 0.05), BLUE, Vector3(0, 0, z))
+	# Rahmen um das Griffloch: hinten Haken, vorn Übergang in die Klinge.
+	l.prism([Vector2(-0.18, 0.08), Vector2(-0.32, 0.12), Vector2(-0.46, 0.06), Vector2(-0.36, -0.2), Vector2(-0.16, -0.34), Vector2(-0.16, -0.2), Vector2(-0.22, -0.08)], 0.09, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(-0.18, -0.2), Vector2(-0.18, -0.35), Vector2(0.28, -0.38), Vector2(0.28, -0.2)], 0.08, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.18, 0.08), Vector2(0.26, -0.2), Vector2(0.26, -0.38), Vector2(0.62, -0.32), Vector2(0.94, -0.14), Vector2(1.16, 0.2), Vector2(0.84, 0.08), Vector2(0.56, 0.03), Vector2(0.4, 0.14)], 0.08, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.34, -0.02), Vector2(0.34, -0.2), Vector2(0.62, -0.18), Vector2(0.86, -0.04), Vector2(0.58, -0.05)], 0.095, BLUE, Vector3.ZERO, roll, false)
+	l.commit(g, mats)
 	var e := Limb.new()
-	e.light_prism([Vector2(0.2, -0.15), Vector2(0.58, -0.17), Vector2(1.02, -0.12), Vector2(1.5, 0.0), Vector2(1.0, 0.03), Vector2(0.2, 0.0)], 0.04, Kit.PHASE, Vector3.ZERO, roll)
-	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": edge_mat})
+	e.light_prism([Vector2(-0.36, -0.2), Vector2(-0.16, -0.34), Vector2(0.28, -0.38), Vector2(0.62, -0.32), Vector2(0.94, -0.14), Vector2(1.16, 0.2), Vector2(1.04, -0.16), Vector2(0.68, -0.42), Vector2(0.28, -0.5), Vector2(-0.18, -0.45)], 0.045, Kit.PHASE, Vector3.ZERO, roll)
+	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
+
+## Trennschwert: gerade, schmal und groß, mit kantiger Parierstange.
+func _build_sword() -> void:
+	var g: Node3D = grip[0]
+	var roll := Vector3(0, 0, -1.2)
+	var l := Limb.new()
+	l.cyl(0.05, 0.05, 0.5, Kit.FRAME, Vector3(0, 0, -0.1), Vector3(PI / 2, 0, 0), 6)
+	l.cyl(0.085, 0.06, 0.1, WHITE, Vector3(0, 0, -0.38), Vector3(PI / 2, 0, 0), 6)
+	l.box(Vector3(0.12, 0.12, 0.08), BLUE, Vector3(0, 0, -0.16))
+	# Parierstange: zwei nach vorn gezogene Zacken und ein leuchtender Kern.
+	l.prism([Vector2(0.14, -0.1), Vector2(0.18, -0.36), Vector2(0.46, -0.3), Vector2(0.34, -0.12), Vector2(0.34, 0.12), Vector2(0.46, 0.3), Vector2(0.18, 0.36), Vector2(0.14, 0.1)], 0.16, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.16, -0.13), Vector2(0.34, -0.13), Vector2(0.4, 0.0), Vector2(0.34, 0.13), Vector2(0.16, 0.13)], 0.2, BLUE, Vector3.ZERO, roll)
+	# Klingenrücken mit Hohlkehle.
+	l.prism([Vector2(0.36, -0.08), Vector2(1.72, -0.065), Vector2(2.02, 0.0), Vector2(1.72, 0.065), Vector2(0.36, 0.08)], 0.08, WHITE, Vector3.ZERO, roll)
+	l.prism([Vector2(0.44, -0.03), Vector2(1.45, -0.018), Vector2(1.58, 0.0), Vector2(1.45, 0.018), Vector2(0.44, 0.03)], 0.1, BLUE, Vector3.ZERO, roll, false)
+	l.commit(g, mats)
+	var e := Limb.new()
+	for s in [-1.0, 1.0]:
+		e.light_prism([Vector2(0.4, s * 0.08), Vector2(1.72, s * 0.065), Vector2(2.02, 0.0), Vector2(2.18, 0.0), Vector2(1.78, s * 0.135), Vector2(0.52, s * 0.15)], 0.04, Kit.PHASE, Vector3.ZERO, roll)
+	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
 
 ## Stanzhammer: Kopf mit zwei Schlagflächen, Kolben und drei Druckpatronen.
 func _build_hammer() -> void:
@@ -275,7 +303,7 @@ func animate(p: Player, delta: float) -> void:
 	var breath := sin(now * 2.2)
 	var run: bool = p.moving and p.state in ["idle", "charge", "repair"]
 	var pace: float = {"idle": 1.0, "charge": 0.45, "repair": 0.45}.get(p.state, 1.0)
-	step = fmod(step + delta * (12.5 if weapon == "blades" else 10.5) * pace, TAU) if run else 0.0
+	step = fmod(step + delta * {"blades": 12.5, "sword": 11.5, "hammer": 10.5}[weapon] * pace, TAU) if run else 0.0
 	var swing := sin(step)
 	var w := 1.0 - exp(-16.0 * delta)
 	var fast := 1.0 - exp(-55.0 * delta)
@@ -297,13 +325,24 @@ func animate(p: Player, delta: float) -> void:
 			stride = [0.45, -0.6]
 			bend = [0.35, 0.55]
 			var t: float = clampf((p.timer - p.attack.windup * 0.6) / (p.attack.windup * 0.4 + 0.08), 0.0, 1.0)
-			if weapon == "blades":
-				_slash(p, t, fast)
-				lean = 0.22
-				twist = torso.rotation.y
-			else:
-				lean = lerpf(-0.3, 0.5, t)
-				_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
+			match weapon:
+				"blades":
+					_slash(p, t, fast)
+					lean = 0.22 if p.attack.pose != "hop" else 0.1
+					twist = torso.rotation.y
+					if p.attack.pose == "hop":
+						# Drehsprung: zwei Umdrehungen in der Luft, Beine angezogen.
+						var air := clampf(p.timer / (p.attack.windup + p.attack.again + 0.12), 0.0, 1.0)
+						bob = sin(air * PI) * 0.85
+						rotation.y = -TAU * 2.0 * smoothstep(0.0, 1.0, air)
+						stride = [0.5, 0.2]
+						bend = [1.3, 0.9] if air < 1.0 else [0.5, 0.5]
+				"sword":
+					lean = _sword_pose(p, fast)
+					twist = torso.rotation.y
+				"hammer":
+					lean = lerpf(-0.3, 0.5, t)
+					_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
 		"charge":
 			var level := p.charge_level()
 			lean = -0.18 - 0.05 * level
@@ -354,17 +393,65 @@ func _carry(_p: Player, run: bool, w: float) -> void:
 				_to(elbow[i], Vector3(-0.75, 0, 0), w)
 				_grip(i, -0.3, w, s * 0.35)
 		return
-	_to(arm[0], Vector3(-0.75, 0, -0.25), w)
-	_to(elbow[0], Vector3(-1.5, 0, 0.0), w)
-	_grip(0, PI - 0.75, w, 0.0)
+	if weapon == "sword":
+		# Tief geführt, die Spitze zeigt schräg nach hinten außen.
+		_to(arm[0], Vector3(0.55 if run else 0.2, 0, -0.42), w)
+		_to(elbow[0], Vector3(-0.3, 0, 0), w)
+		_grip(0, PI + (0.02 if run else 0.18), w, 0.5 if run else 0.75)
+	else:
+		_to(arm[0], Vector3(-0.75, 0, -0.25), w)
+		_to(elbow[0], Vector3(-1.5, 0, 0.0), w)
+		_grip(0, PI - 0.75, w, 0.0)
 	_to(arm[1], Vector3(sin(step) * 0.7 if run else 0.0, 0, 0.22), w)
 	_to(elbow[1], Vector3(-0.6 if run else -0.3, 0, 0), w)
 
-## Vier Schnitte: rechts, links, Schere, Wirbel.
+## Schwert: leichte Schläge drehen den ganzen Körper, schwere führen beide Hände. Ergebnis: Neigung.
+func _sword_pose(p: Player, w: float) -> float:
+	var a: Dictionary = p.attack
+	var t := clampf(p.timer / (a.windup + 0.14), 0.0, 1.0)
+	var s := smoothstep(0.0, 1.0, t)
+	match a.pose:
+		"turn_r", "turn_l":
+			var way := -1.0 if a.pose == "turn_r" else 1.0
+			rotation.y = way * -TAU * s
+			torso.rotation.y = way * lerpf(0.7, -0.5, s)
+			_to(arm[0], Vector3(-1.35, -0.75, 0), w)
+			_to(elbow[0], Vector3(-0.1, 0, 0), w)
+			_grip(0, 0.05, 1.0)
+			_to(arm[1], Vector3(0.4, 0, 0.9), w)
+			_to(elbow[1], Vector3(-0.5, 0, 0), w)
+			return 0.2
+		"rise":
+			# Von unten nach oben gezogen.
+			var up := smoothstep(0.45, 1.0, t)
+			torso.rotation.y = lerpf(-0.6, 0.4, up)
+			_hammer_pose(lerpf(-0.3, 1.5, up), lerpf(-0.75, -2.3, up), w)
+			return lerpf(0.45, -0.2, up)
+		"wave":
+			# Lange ausholen, dann ein Schlag bis zum Boden.
+			var down := clampf((p.timer - a.windup * 0.8) / (a.windup * 0.2 + 0.05), 0.0, 1.0)
+			torso.rotation.y = 0.0
+			_hammer_pose(lerpf(2.4, -0.2, down), lerpf(-3.0, -1.0, down), w)
+			return lerpf(-0.4, 0.6, down)
+		_:
+			var down := smoothstep(0.55, 1.0, t)
+			torso.rotation.y = lerpf(0.45, -0.3, down)
+			_hammer_pose(lerpf(2.0, -0.2, down), lerpf(-2.7, -1.0, down), w)
+			return lerpf(-0.25, 0.45, down)
+
+## Vier Schnitte: rechts, links, Schere, Wirbel. Dazu der Drehsprung.
 func _slash(p: Player, t: float, w: float) -> void:
-	var cut: int = posmod(p.combo - 1, 4)
-	var heavy: bool = p.attack == Weapons.BLADE_HEAVY
-	if heavy or cut == 2:
+	var pose: String = p.attack.pose
+	if pose == "hop":
+		# Beide Klingen weit ausgestreckt.
+		torso.rotation.y = 0.0
+		for i in 2:
+			var s := -1.0 if i == 0 else 1.0
+			_to(arm[i], Vector3(-1.45, s * 1.35, 0), w)
+			_to(elbow[i], Vector3(-0.05, 0, 0), w)
+			_grip(i, 0.0, 1.0)
+		return
+	if pose == "scissor":
 		# Beide Klingen von außen nach innen.
 		torso.rotation.y = 0.0
 		for i in 2:
@@ -372,16 +459,16 @@ func _slash(p: Player, t: float, w: float) -> void:
 			_to(arm[i], Vector3(-1.35, 0, 0), w)
 			arm[i].rotation.y = lerpf(1.5, -0.75, t) * s
 			_to(elbow[i], Vector3(-0.15, 0, 0), w)
-			_grip(i, lerpf(0.7, -0.15, t) if heavy else 0.0, 1.0)
+			_grip(i, 0.0, 1.0)
 		return
-	var side := 1.0 if cut == 0 else -1.0
-	if cut == 3:
+	var side := 1.0 if pose == "cut_r" else -1.0
+	if pose == "whirl":
 		rotation.y = lerpf(0.0, -TAU, t)
-	torso.rotation.y = lerpf(1.0, -0.9, t) * side if cut != 3 else 0.0
+	torso.rotation.y = lerpf(1.0, -0.9, t) * side if pose != "whirl" else 0.0
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
-		var leads := cut == 3 or (s > 0.0) == (side > 0.0)
-		_to(arm[i], Vector3(-1.4, s * (1.1 if cut == 3 else 0.15), 0) if leads else Vector3(0.5, 0, s * 0.5), w)
+		var leads := pose == "whirl" or (s > 0.0) == (side > 0.0)
+		_to(arm[i], Vector3(-1.4, s * (1.1 if pose == "whirl" else 0.15), 0) if leads else Vector3(0.5, 0, s * 0.5), w)
 		_to(elbow[i], Vector3(-0.1, 0, 0), w)
 		_grip(i, 0.0 if leads else PI - 0.2, 1.0)
 
@@ -420,8 +507,15 @@ func _glow(p: Player, now: float) -> void:
 		for g in grip:
 			g.scale = Vector3.ONE * size_
 		return
+	if weapon == "sword":
+		# Volle Leiste: die Schneide pulsiert, beim Ausholen zur Druckwelle glüht sie weiß.
+		var wave: bool = p.state == "attack" and p.attack.pose == "wave"
+		var beat := 1.0 + 0.35 * (0.5 + 0.5 * sin(now * 9.0)) if p.special_ready() else 1.0
+		edge_mat.albedo_color = Color(1.9, 1.15, 1.2) if wave else Color(beat, 1.0 + (beat - 1.0) * 0.3, 1.0 + (beat - 1.0) * 0.3)
+		grip[0].scale = Vector3.ONE * (1.22 if wave else 1.0)
+		return
 	for i in 3:
-		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter > i else Kit.FRAME
+		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter >= i + 1 else Kit.FRAME
 
 ## Ladung am Hammerkopf: Farbe und Größe je Stufe.
 func show_heat(level: int, color: Color) -> void:

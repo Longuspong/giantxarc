@@ -6,6 +6,9 @@ static var DEFS := {
 	"ram": {"name": "Erlege einen Rammbock", "credits": 60, "steps": [
 		{"text": "Erlege einen Rammbock", "event": "kill", "match": {"giant": "rammbock"}, "count": 1},
 	]},
+	"marder": {"name": "Erlege einen Drahtmarder", "credits": 70, "steps": [
+		{"text": "Erlege einen Drahtmarder", "event": "kill", "match": {"giant": "marder"}, "count": 1},
+	]},
 }
 
 static func begin(id: String) -> Dictionary:

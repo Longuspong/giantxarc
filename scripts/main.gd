@@ -23,8 +23,8 @@ var popup_side := 1.0
 var world: World
 var use_touch := false
 var using_pad := false
-var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "hammer": 0},
-	"owned": [], "slots": {"blades": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"]}
+var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "sword": 0, "hammer": 0},
+	"owned": [], "slots": {"blades": [], "sword": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"]}
 var room: Room:
 	get: return world.room
 var order := {}             # laufender Auftrag, siehe orders.gd
@@ -222,7 +222,7 @@ func part_broken(b: Boss, id: String) -> void:
 	order_event("part", {"giant": b.id, "alpha": b.alpha, "part": id, "item": b.parts[id].drop})
 
 func enemy_died(b: Boss) -> void:
-	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp), "treffer": b.hits, "offen": b.open_hits})
+	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp), "treffer": b.hits, "offen": b.open_hits, "krits": b.crits, "dauer": int(b.fight_time)})
 	for item in b.def.loot:
 		gain(item, b.def.loot[item])
 	save.credits += b.def.credits
@@ -304,18 +304,19 @@ func open_home() -> void:
 	_label(left, "%s +%d · Module %d/%d" % [Weapons.DEFS[w].name, level, save.slots[w].size(), Items.SLOTS], 22)
 	var grade := func(kind): return "stark" if player.stats[kind] >= 1.0 else ("mittel" if player.stats[kind] >= 0.5 else "schwach")
 	_label(left, "◆ brechen: %s · ✂ abtrennen: %s" % [grade.call("break"), grade.call("sever")], 15)
-	_button(left, "Waffe wechseln", _swap_weapon)
+	var info := _label(left, Weapons.DEFS[w].desc, 15)
+	info.custom_minimum_size.x = 320
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var rack := HBoxContainer.new()
+	left.add_child(rack)
+	for id in Weapons.DEFS:
+		_button(rack, Weapons.DEFS[id].short, _pick_weapon.bind(id), 104).disabled = id == w
 	var up := _button(left, "Aufwerten (%d Schrott)" % Items.upgrade_cost(level).Schrott if level < Items.UPGRADE_MAX else "Maximal", _upgrade)
 	up.disabled = level >= Items.UPGRADE_MAX or not _can_pay(Items.upgrade_cost(level))
 	for id in Orders.DEFS:
 		var o: Dictionary = Orders.DEFS[id]
 		var active: bool = order.get("id", "") == id
 		_button(left, "Auftrag läuft" if active else "Auftrag: %s (+%d)" % [o.name, o.credits], _accept_order.bind(id)).disabled = not order.is_empty()
-	_button(left, "Log kopieren", _copy_log)
-	var names := Items.COMBOS.keys().map(func(c): return "%s: %s" % [Items.COMBOS[c].name, Items.COMBOS[c].desc] if c in save.found else "???")
-	var codex := _label(left, "Logbuch\n" + "\n".join(names), 15)
-	codex.custom_minimum_size.x = 320
-	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(560, 430)
 	right.add_child(scroll)
@@ -336,7 +337,14 @@ func open_home() -> void:
 			var on: bool = id in save.slots[w]
 			_button(row, "Ausbauen" if on else "Einbauen", _toggle.bind(id), 160).disabled = not on and save.slots[w].size() >= Items.SLOTS
 		_button(row, "Zerlegen (%d)" % Items.DISMANTLE_COST, _dismantle.bind(id), 200).disabled = save.credits < Items.DISMANTLE_COST
-	_button(box, "Schließen", close_home)
+	var names := Items.COMBOS.keys().map(func(c): return "%s: %s" % [Items.COMBOS[c].name, Items.COMBOS[c].desc] if c in save.found else "???")
+	var codex := _label(list, "Logbuch · Kombinationen\n" + "\n".join(names), 15)
+	codex.custom_minimum_size.x = 520
+	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var foot := HBoxContainer.new()
+	box.add_child(foot)
+	_button(foot, "Log kopieren", _copy_log)
+	_button(foot, "Schließen", close_home, 560)
 
 func close_home() -> void:
 	if menu:
@@ -380,8 +388,8 @@ func _toggle(id: String) -> void:
 	_refit()
 	open_home()
 
-func _swap_weapon() -> void:
-	save.weapon = "hammer" if save.weapon == "blades" else "blades"
+func _pick_weapon(id: String) -> void:
+	save.weapon = id
 	GameLog.add("waffe", {"waffe": save.weapon})
 	_refit()
 	open_home()
@@ -603,19 +611,20 @@ func hitstop(time: float) -> void:
 	await get_tree().create_timer(time, true, false, true).timeout
 	Engine.time_scale = 1.0
 
-func popup(pos: Vector3, text: String, color: Color, big := false) -> void:
+## big: 0 normal, 1 offene Stelle, 2 kritisch.
+func popup(pos: Vector3, text: String, color: Color, big := 0) -> void:
 	var l := Label3D.new()
 	l.text = text
 	l.modulate = color
 	l.outline_modulate = Kit.INK
 	l.outline_size = 14
-	l.font_size = 84 if big else (64 if text.length() < 8 else 72)
+	l.font_size = [64 if text.length() < 8 else 72, 84, 112][big]
 	l.pixel_size = 0.009
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.position = pos + Vector3(0, 3.0, 0)
 	# Schadenszahlen abwechselnd nach links und rechts fächern, sonst stapeln sie sich.
-	if big or text.is_valid_int():
+	if big > 0 or text.is_valid_int():
 		popup_side = -popup_side
 		l.position += cam.basis.x * popup_side * randf_range(0.3, 1.5) + Vector3(0, randf_range(-0.5, 0.7), 0)
 	world.add_child(l)

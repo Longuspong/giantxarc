@@ -120,7 +120,7 @@ func _draw() -> void:
 		var fill := Color(1, 0.99, 0.96, 0.7)
 		match b.action:
 			"dodge":
-				ready = p.stamina >= Player.DODGE_COST
+				ready = p.stamina >= p.dodge_cost()
 			"module":
 				ready = p.module_cd <= 0.0
 				if not ready:
@@ -129,8 +129,8 @@ func _draw() -> void:
 				ready = p.repairs > 0
 				label = "KIT %d" % p.repairs
 			"heavy":
-				if p.weapon == "blades" and p.meter >= 100.0:
-					label = "ÜBERLADEN"
+				if p.special_ready():
+					label = Weapons.DEFS[p.weapon].special
 					fill = Color(Kit.PHASE, 0.9)
 		if not ready:
 			fill = Color(0.6, 0.57, 0.5, 0.55)

@@ -14,11 +14,10 @@ var ground := Color.WHITE
 var glow := Color.WHITE
 var links: Array = []        # gemeinsam mit dem Nachbarn: {"a", "b", "pts"}
 var solids: Array = []       # {"pos", "r"}
-var pylons: Array = []       # Knoten, zerstörbar
-var pylon_spots: Array = []
+var pylons: Array = []       # Knoten, zerstörbar; stammen aus dem Mörser des Rammbocks
 var pack_spots: Array = []
 var nest_pos := Vector3.ZERO
-var live := false            # Gegner und Pylonen vorhanden
+var live := false            # Gegner vorhanden
 var cleared := false
 var respawn_at := 0.0
 
@@ -152,11 +151,6 @@ func _place_things() -> void:
 		taken.append({"pos": nest_pos, "r": 3.5})
 	if data.get("entry", Vector2.ZERO) != Vector2.ZERO:
 		taken.append({"pos": center + to_world(data.entry), "r": 4.0})
-	for i in data.pylons:
-		var p = _free_spot(taken, 1.0, 6.0)
-		if p != null:
-			pylon_spots.append(p)
-			taken.append({"pos": p, "r": 1.0})
 	for i in data.solids:
 		var r := _rng.randf_range(1.2, 1.9)
 		var p = _free_spot(taken, r, 7.0)

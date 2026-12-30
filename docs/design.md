@@ -28,7 +28,19 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
   Die harte Waffe bricht gut (Panzer, Hörner) und trennt schlechter ab; die schnelle umgekehrt.
   Teile sind gegen die falsche Waffe deutlich zäher [FEST]; ein passendes Modul gleicht einen Teil davon aus.
 - **Offene Stellen** [FEST]: Wo ein Teil gebrochen oder abgetrennt ist, machen Treffer 50 % mehr Schaden.
-- Der Hammer macht mehr Schaden als die Klingen, weil diese viel beweglicher sind [FEST].
+- **Drei Waffenklassen** [FEST]:
+  - *Doppelklingen:* Griff im Griffloch, Klinge um die Faust. Sehr schnell, 20 % kritisch; schwer = Drehsprung rundum;
+    Überladen = 30 % schneller und +30 % kritisch für 8 s. Trennt stark, bricht schwach.
+  - *Trennschwert:* groß, schmal, gerade. Leichte Drehschläge tragen nach vorn, schwere Hiebe sind langsamer; beide teilen
+    sich eine Kombo, Wechsel füllt die Leiste doppelt. Druckwelle: viel Schaden, 30 s verwundbar (+20 %). Beides mittel.
+  - *Stanzhammer:* langsam, meister Schaden je Schlag, bricht stark.
+- **Kritisch** = doppelter Schaden [FEST]. Nur Doppelklingen haben von Haus aus eine Chance; Module können sie geben.
+- **Impuls schafft ein Zeitfenster** [FEST]: 1,5 s gelähmt, 2,4 s nach einem unterbrochenen Angriff, 4,5 s nach einer
+  schweren Fähigkeit (Sturm, Strahl, Zickzack, Drahtfächer).
+- **Jeder Giant hat eine Eigenart** [FEST]:
+  - *Rammbock:* träge und zäh. Overclock unter 40 % Leben, 15 s lang, dann Überhitzung und 25 s Pause.
+    Einzelne Mörsereinschläge bleiben als Pylonen stehen, an denen er sich im Sturm selbst betäubt; sonst gibt es keine Pylonen.
+  - *Drahtmarder:* umkreist, springt weg, wird mit jedem abgetrennten Teil langsamer. Der Schweif geht in zwei Stufen ab.
 - **Spielfigur:** Monarc in Weiß und Blau mit Visierband, geschwungenen Helmplatten, Antennen und Söldnerschal;
   klar lesbare Silhouette auch in Spielgröße.
 
@@ -52,8 +64,8 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 ## Vertical Slice [FEST]
 - Zuhause, 1 Welt mit 7 Räumen, Kompass, 1 Nest-Typ, Kleinvieh ✔
 - Heimischer Giant (Rammbock) normal und als Alpha im Nest ✔
-- Zweiter Giant als **Gast**: eigene Route, kein Nest, vor allem Teile zum Abtrennen
-- 2 Waffen ✔; Teile sind gegen die falsche Waffe zäh ✔. Das Gefühl der Waffen bleibt.
+- Zweiter Giant (Drahtmarder) als **Gast**: eigene Route, kein Nest, vor allem Teile zum Abtrennen ✔
+- 3 Waffen ✔; Teile sind gegen die falsche Waffe zäh ✔. Das Gefühl der Waffen bleibt.
 - 1 Rüstung je Giant, 2 Gadgets, 2 Consumables, erster sichtbarer Ausbau des Zuhauses
 - Crafting mit Modulplätzen, versteckte Kombinationen, Logbuch
 - 3 Aufträge mit Etappen und freies Erkunden, 1 Story-Hinweis auf den Strippenzieher, Ton, kurzer Einstieg
@@ -66,7 +78,7 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 | Stufe | Inhalt | Testfrage |
 |---|---|---|
 | 0.5 ✔ | Skelett: Giants, Aufträge, Rezepte als Daten; mehrere Giants gleichzeitig möglich | Spielt es sich wie 0.4? |
-| 0.6 | Zweiter Giant mit neuen Teilen, Rezepten, Kombinationen | Wechselt man je nach Giant die Waffe? |
+| 0.6 ✔ | Zweiter Giant mit neuen Teilen, Rezepten, Kombinationen; drei Waffenklassen, Krit | Wechselt man je nach Giant die Waffe? |
 | 0.7 | Drei Aufträge mit Etappen | 10–15 Minuten, ohne sich zu ziehen? |
 | 0.8 | Rüstungen, Gadgets, Consumables, Ausbau des Zuhauses | Bereitet man sich gezielt vor? |
 | 0.9 | Ton, Story-Hinweis, Einstieg | Kommen 3–5 Fremde ohne Erklärung klar? |
@@ -81,5 +93,5 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 Zusätzlich: Schaden je Angriff, Tode, Jagddauer, Bildrate. Export per Knopf in die Zwischenablage.
 
 ## Offen
-- Zweiter Giant; Name des Spiels, der Hauptfigur und des Zuhauses.
+- Name des Spiels, der Hauptfigur und des Zuhauses.
 - Mehr Beute beim Alpha: feste Zusatzteile statt höherer Zufallschance [VORSCHLAG].

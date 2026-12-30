@@ -17,8 +17,10 @@ var max_hp := 100.0
 var hits := 0
 var hp := 100.0
 var stamina := MAX_STAMINA
-var meter := 0.0          # Klingen: 0..100, Hammer: 0..3 Patronen
+var meter := 0.0          # Klingen und Schwert: 0..100, Hammer: 0..3 Patronen
 var overdrive := 0.0
+var rush := 0.0           # kurz schneller nach einem Impuls (Kombination)
+var ambush := 0.0         # nächster Treffer nach dem Ausweichen sitzt (Kombination)
 var module_cd := 0.0
 var repairs := 3
 var facing := Vector3(0, 0, 1)
@@ -29,6 +31,9 @@ var timer := 0.0
 var invuln := 0.0
 var attack := {}
 var attack_done := false
+var again_done := false   # zweiter Treffer mancher Angriffe
+var last_kind := ""       # leicht oder schwer
+var switched := false     # dieser Angriff wechselt mitten in der Kombo die Art
 var combo := 0
 var combo_window := 0.0
 var charge := 0.0
@@ -83,18 +88,21 @@ func _physics_process(delta: float) -> void:
 	module_cd = max(0.0, module_cd - delta)
 	combo_window = max(0.0, combo_window - delta)
 	overdrive = max(0.0, overdrive - delta)
+	rush = max(0.0, rush - delta)
+	ambush = max(0.0, ambush - delta)
 	if state != "dodge":
 		stamina = min(MAX_STAMINA, stamina + 34.0 * delta)
 	var move := _move_input()
 	moving = move != Vector3.ZERO
-	var speed_mult: float = (1.3 if overdrive > 0.0 else 1.0) * stats.speed
+	var speed_mult: float = (Weapons.OVERDRIVE.speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0) * stats.speed
 
 	# Am Touchscreen: Knopf halten führt die Kombo fort.
 	if Input.is_action_just_pressed("attack") or (game.use_touch and Input.is_action_pressed("attack")):
 		queued = "attack"
-	if Input.is_action_just_pressed("heavy"):
+	# Volle Leiste: die besondere Fähigkeit braucht einen neuen Druck, damit sie nicht beim Halten losgeht.
+	if Input.is_action_just_pressed("heavy") or (Weapons.DEFS[weapon].mix and game.use_touch and Input.is_action_pressed("heavy") and not special_ready()):
 		queued = "heavy"
-	if Input.is_action_just_pressed("dodge") and stamina >= DODGE_COST and state in ["idle", "attack", "charge", "repair"]:
+	if Input.is_action_just_pressed("dodge") and stamina >= dodge_cost() and state in ["idle", "attack", "charge", "repair"]:
 		_start_dodge(move)
 	if Input.is_action_just_pressed("module") and module_cd <= 0.0:
 		_fire_module()
@@ -103,7 +111,7 @@ func _physics_process(delta: float) -> void:
 		"idle":
 			if move != Vector3.ZERO:
 				facing = move.normalized()
-				position += move * Weapons.DEFS[weapon].move * speed_mult * delta
+				position += move * Weapons.DEFS[weapon].move * stats.move * speed_mult * delta
 			if Input.is_action_just_pressed("repair") and repairs > 0 and hp < max_hp:
 				state = "repair"
 				timer = 1.1
@@ -117,10 +125,13 @@ func _physics_process(delta: float) -> void:
 			if not attack_done and timer >= hit_at:
 				attack_done = true
 				_resolve_attack()
+			if attack.has("again") and not again_done and timer >= hit_at + attack.again:
+				again_done = true
+				_resolve_attack()
 			if timer >= hit_at + attack.recover:
 				state = "idle"
 				combo_window = 0.5
-			elif attack_done and queued == "attack" and timer >= hit_at + attack.recover * 0.5:
+			elif attack_done and (queued == "attack" or (queued == "heavy" and Weapons.DEFS[weapon].mix)) and timer >= hit_at + attack.recover * 0.5:
 				combo_window = 0.5
 				_start_action()
 		"charge":
@@ -164,8 +175,18 @@ func _aim() -> void:
 	if dir != Vector3.ZERO:
 		facing = dir
 
+func dodge_cost() -> float:
+	return DODGE_COST * stats.dodge_cost
+
+## Leiste voll: die schwere Taste löst die besondere Fähigkeit aus.
+func special_ready() -> bool:
+	var d: Dictionary = Weapons.DEFS[weapon]
+	return d.special != "" and meter >= d.meter_max
+
 func _start_dodge(move: Vector3) -> void:
-	stamina -= DODGE_COST
+	stamina -= dodge_cost()
+	if stats.ambush > 0:
+		ambush = 1.5
 	dodge_dir = move.normalized() if move != Vector3.ZERO else facing
 	facing = dodge_dir
 	state = "dodge"
@@ -180,33 +201,39 @@ func _start_action() -> void:
 	_aim()
 	if combo_window <= 0.0:
 		combo = 0
-	if weapon == "blades":
-		if kind == "attack":
-			_start_attack(Weapons.BLADE_LIGHT[combo % 4])
-			combo += 1
-		elif meter >= 100.0:
-			meter = 0.0
-			overdrive = 8.0
-			game.popup(position, "ÜBERLADEN!", Kit.PHASE)
-			game.ring(position, 2.5, Kit.PHASE)
-		else:
-			_start_attack(Weapons.BLADE_HEAVY)
-			combo = 0
+	if kind == "attack":
+		var light: Array = Weapons.LIGHT[weapon]
+		_start_attack(light[combo % light.size()], kind)
+		combo += 1
+	elif special_ready():
+		_use_special()
+	elif weapon == "hammer":
+		state = "charge"
+		charge = 0.0
+		shown_level = 0
+		combo = 0
 	else:
-		if kind == "attack":
-			var a: Dictionary = Weapons.HAMMER_LIGHT[combo % 3].duplicate()
-			a["loads"] = combo % 3 == 2
-			_start_attack(a)
-			combo += 1
-		else:
-			state = "charge"
-			charge = 0.0
-			shown_level = 0
-			combo = 0
+		var heavy: Array = Weapons.HEAVY[weapon]
+		_start_attack(heavy[combo % heavy.size()], kind)
+		combo = combo + 1 if Weapons.DEFS[weapon].mix else 0
 
-func _start_attack(a: Dictionary) -> void:
+func _use_special() -> void:
+	meter = 0.0
+	combo = 0
+	if weapon == "blades":
+		overdrive = Weapons.OVERDRIVE.time
+		game.popup(position, "ÜBERLADEN!", Kit.PHASE)
+		game.ring(position, 2.5, Kit.PHASE)
+	else:
+		_start_attack(Weapons.WAVE, "")
+
+func _start_attack(a: Dictionary, kind: String) -> void:
+	# Wechsel zwischen leicht und schwer füllt die Leiste des Schwerts doppelt.
+	switched = combo > 0 and last_kind != "" and kind != last_kind
+	last_kind = kind
 	attack = a
 	attack_done = false
+	again_done = false
 	state = "attack"
 	timer = 0.0
 
@@ -225,12 +252,18 @@ func _release_charge() -> void:
 		a["damage"] = a.damage * 1.5
 		a["blast"] = true
 	charge_ring.visible = false
-	_start_attack(a)
+	_start_attack(a, "heavy")
 
 func _resolve_attack() -> void:
-	var dmg: float = attack.damage * stats.damage * (1.15 if overdrive > 0.0 else 1.0)
-	var color := Kit.PHASE if weapon == "blades" else Kit.F10
-	game.swing(position, facing, attack.range, attack.arc, color)
+	var dmg: float = attack.damage * stats.damage
+	var chance: float = stats.crit + (Weapons.OVERDRIVE.crit if overdrive > 0.0 else 0.0)
+	var crit := ambush > 0.0 or randf() < chance
+	if crit:
+		dmg *= Weapons.CRIT_FACTOR
+	if attack.get("wave", false):
+		_send_wave(dmg, crit)
+		return
+	game.swing(position, facing, attack.range, attack.arc, Kit.F10 if weapon == "hammer" else Kit.PHASE)
 	if attack.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
@@ -239,30 +272,52 @@ func _resolve_attack() -> void:
 		part *= 2.0
 	var hit := false
 	for c in game.critters.duplicate():
-		hit = c.take_hit(position, facing, attack.range, attack.arc, dmg) or hit
+		hit = c.take_hit(position, facing, attack.range, attack.arc, dmg, crit) or hit
 	for b in game.world.bosses:
-		hit = b.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger) or hit
+		hit = b.take_hit(position, facing, attack.range, attack.arc, dmg, part, attack.stagger, crit) or hit
 	if not hit:
 		return
 	hits += 1
-	if weapon == "blades":
-		if overdrive <= 0.0:
-			meter = min(100.0, meter + 7.0)
-		game.hitstop(0.025)
-	else:
+	ambush = 0.0
+	var d: Dictionary = Weapons.DEFS[weapon]
+	if weapon == "hammer":
 		if attack.get("loads", false):
-			meter = min(3.0, meter + 1.0)
+			_fill(d.gain)
 		game.hitstop(0.09)
 		game.vibrate(35)
 		game.shake(0.2)
+		return
+	if overdrive <= 0.0:
+		_fill(d.gain * (2.0 if switched and d.mix else 1.0))
+	if weapon == "sword":
+		game.hitstop(0.06 if last_kind == "heavy" else 0.035)
+		game.shake(0.12 if last_kind == "heavy" else 0.0)
+	else:
+		game.hitstop(0.025)
+
+func _fill(amount: float) -> void:
+	meter = min(Weapons.DEFS[weapon].meter_max, meter + amount * stats.meter)
+
+func _send_wave(dmg: float, crit: bool) -> void:
+	var w := Wave.new()
+	w.game = game
+	w.dir = facing
+	w.hit = attack.merged({"damage": dmg, "crit": crit}, true)
+	w.position = position
+	game.world.add_child(w)
+	game.ring(position, 2.2, Kit.PHASE)
+	game.shake(0.5)
+	game.vibrate(60)
 
 func _fire_module() -> void:
 	module_cd = MODULE_COOLDOWN * stats.impulse_cd
 	game.ring(position, MODULE_RANGE, Kit.SHIELD)
+	game.shake(0.3)
 	for c in game.critters.duplicate():
 		c.take_hit(position, facing, MODULE_RANGE, 360, 30.0)
 	for b in game.world.bosses:
-		b.impulse(position, MODULE_RANGE, stats.impulse_part)
+		if b.impulse(position, MODULE_RANGE, stats.impulse_part, stats.impulse_stun):
+			rush = stats.impulse_rush
 
 func damage(amount: float, from: Vector3, source := "") -> void:
 	if invuln > 0.0 or state == "dead" or game.over:

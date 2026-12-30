@@ -110,7 +110,7 @@ func _roam(delta: float) -> void:
 		timer = randf_range(1.0, 4.0)
 		roam_goal = game.world.confine(den + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), RADIUS, room)
 
-func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: float) -> bool:
+func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: float, crit := false) -> bool:
 	if state == "dead":
 		return false
 	var to := Kit.flat(position - from)
@@ -124,7 +124,7 @@ func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: flo
 	eye.visible = true
 	state = "rest"
 	timer = 0.35
-	game.popup(position - Vector3(0, 1.2, 0), "%d" % dmg, Color.WHITE)
+	game.popup(position - Vector3(0, 1.2, 0), "%d" % dmg, Kit.PHASE if crit else Color.WHITE, 1 if crit else 0)
 	if hp <= 0.0:
 		state = "dead"
 		game.burst(position + Vector3(0, 0.6, 0), Kit.STEEL, 8)
