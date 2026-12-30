@@ -95,6 +95,17 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 - **Waffen aufwerten mit Giant-Teilen statt nur Schrott** [FEST]. Je Waffe passende Teile: Klingen abgetrennte, Hammer gebrochene,
   Schwert gemischt; die letzten Stufen brauchen Alpha-Teile. Erreichte Stufen bleiben erhalten [VORSCHLAG].
 
+### Auswertung Spiel-Log 0.6.0 (17 Giant-Kämpfe, kein Tod, 57–61 fps)
+- Waffen liegen nah beieinander. Hammer erlegt den Drahtmarder am schnellsten (35 s), holt aber nur 2–3 von 5 Teilen;
+  Klingen und Schwert holen 4–5. Druckwelle kommt etwa alle 30 s: so lassen.
+- Impuls: 19 von 21 haben einen Angriff unterbrochen, 11 davon eine schwere Fähigkeit: so lassen.
+- Rammbock ist harmloser geworden (im Schnitt 24 Schaden je Kampf, in 0.5.1 rund 60). Etwas mehr Druck [VORSCHLAG].
+- Schrott-Upgrades werden gesammelt und auf einmal gekauft (+0 auf +4 in 2 s); alle drei Waffen nach 27 min auf +5.
+- Aufträge dauern 41–193 s statt 10–15 min. „Heimkehren“ zuhause würfelt die Giants neu; das wird genutzt, um kurze Wege
+  zu bekommen. Vorschlag: Positionen bleiben, bis ein Auftrag erfüllt oder ein Giant erlegt ist [VORSCHLAG].
+- Nest nur einmal besucht: Alpha-Teile für die letzten Waffenstufen geben ihm einen Grund.
+- Im Log fehlen noch: Pylon-Treffer, Ausweichen, schwere Angriffe, Kits.
+
 ## Testfragen aus Prototyp 2
 | Testfrage | Messung im Log |
 |---|---|
