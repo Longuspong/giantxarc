@@ -83,6 +83,18 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 | 0.8 | Rüstungen, Gadgets, Consumables, Ausbau des Zuhauses | Bereitet man sich gezielt vor? |
 | 0.9 | Ton, Story-Hinweis, Einstieg | Kommen 3–5 Fremde ohne Erklärung klar? |
 
+## Vorgemerkt für die nächste Umsetzung (noch nicht gebaut)
+- **Doppelklingen, schwer** [FEST]: kein Drehsprung mehr, sondern ein schneidender Dash durch Gegner hindurch, ähnlich Renektons E.
+  Trifft er, darf man kurz danach ein zweites Mal [VORSCHLAG].
+- **Ausweichen je Waffe verschieden** [FEST]:
+  - *Doppelklingen:* Dash wie bisher.
+  - *Trennschwert:* Rolle mit iframes. Schlag direkt nach der Rolle = eigener Spezialschlag.
+  - *Stanzhammer:* Sprung, ohne Richtung nach oben, sonst in Stickrichtung. Mit einer Patrone kann er aus der Luft
+    herabstürzen und einen Slam machen; das verbraucht die Patrone [VORSCHLAG].
+- **Aufladen des Hammers kostet Stamina** [FEST]. Ist sie leer, hält er die erreichte Stufe [VORSCHLAG].
+- **Waffen aufwerten mit Giant-Teilen statt nur Schrott** [FEST]. Je Waffe passende Teile: Klingen abgetrennte, Hammer gebrochene,
+  Schwert gemischt; die letzten Stufen brauchen Alpha-Teile. Erreichte Stufen bleiben erhalten [VORSCHLAG].
+
 ## Testfragen aus Prototyp 2
 | Testfrage | Messung im Log |
 |---|---|
