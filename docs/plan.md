@@ -27,28 +27,32 @@ Regeln [VORSCHLAG], Anteil am Schaden je Trefferort:
 |---|---|---|---|
 | Teil zum Abtrennen | 50 % / 100 % | 50 % / 25 % | 50 % / 10 % |
 | Teil zum Brechen | 50 % / 25 % | 50 % / 100 % | 50 % / 10 % |
-| Rumpf | 60 % | 60 % | 80 % |
-| **Offene Stelle** | 100 % | 100 % | **175 %** |
+| Rumpf | 60 % | 60 % | 100 % |
+| **Offene Stelle** | 100 % | 100 % | **200 %** |
 
-Dazu der **Kernschock**: Geht ein Teil ab oder kaputt, verliert der Giant sofort 7 % seines Lebens.
+Dazu der **Kernschock**: Geht ein Teil ab oder kaputt, verliert der Giant sofort 5 % seines Lebens.
 
-Grobe Rechnung dazu (gleicher Rohschaden je Sekunde, ohne Ausweichen, Jagddauer gegen den Rammbock):
+**Kernwaffen erlegen schneller, Schnitt- und Bruchwaffen holen mehr Teile** [FEST]. Wer schnell erlegt, bekommt die zufällige Beute und das eine
+abgetrennte Teil: gut für Aufträge, weniger gut zum Farmen. Ziel: Klingen rund 15 % schneller als Hammer und Axt [VORSCHLAG].
+
+Grobe Rechnung (gleicher Rohschaden je Sekunde, ohne Ausweichen, Jagddauer gegen den Rammbock):
 
 | Regel | Hammer | Klingenaxt | Doppelklingen | Schwert |
 |---|---|---|---|---|
 | Nur Kern tötet richtig | 147 s | 145 s | 102 s | 164 s |
-| Vorschlag ohne Kernschock | 112 s | 104 s | 102 s | 134 s |
-| **Vorschlag mit Kernschock** | **94 s** | **98 s** | **97 s** | **116 s** |
+| **Regeln von oben** | 97 s | 101 s | 93 s | 119 s |
+| **dazu Klingen +10 % Grundschaden** | 97 s | 101 s | etwa 85 s | 119 s |
+| Teile dabei (von 4) | 3 | 1 | 1 | 3–4 |
 
-Ohne den Kernschock wären Hammer und Axt alleine benachteiligt. Mit ihm erlegen alle Spezialisten gleich schnell, holen aber
-verschiedene Teile. Das Schwert liegt ohne Haltungen etwas zurück; die Haltungen gleichen das aus.
+Ohne Kernschock wären Hammer und Axt alleine benachteiligt. Den Vorsprung der Klingen stellt man über ihren Grundschaden ein, nicht über die
+Faktoren, denn davon profitieren alle. Das Schwert liegt ohne Haltungen zurück; die gleichen das aus.
 Schadenszahlen bekommen je Art eine Farbe. Fernkampf später: Munition bestimmt die Art, Waffe das Muster [FEST].
 
 ## 3. Waffen
 
 | Waffe | Haupt / Neben | Treffer je s heute → Ziel | Ausweichen | Unterbrechen |
 |---|---|---|---|---|
-| Doppelklingen | Kern / Schnitt, Bruch sehr schwach | 3,9 → 2,4 | Schnitt-Dash | gar nicht; nutzen das Aufladen anders aus |
+| Doppelklingen | Kern / Schnitt, Bruch sehr schwach | 3,9 → 2,4 | keins, der Schnitt-Dash ist ein Angriff | gar nicht; nutzen das Aufladen anders aus |
 | Schwert | alles, je nach Schlag | 1,5 → 1,0 | Rolle | jeder schwere Hieb im richtigen Moment |
 | Klingenaxt (neu) | Schnitt / Kern beim Konter | 0,7 | kleiner Seitsprung | perfekter Konter |
 | Stanzhammer | Bruch / etwas Kern | 0,5 → 0,4 | hoher Sprung | Impuls-Slam |
@@ -60,10 +64,16 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 
 ### Doppelklingen: viel Körper, immer in Bewegung
 - `A A A A`: drei Schnitte aus der Hüfte, dann Scherenschnitt mit beiden Klingen.
-- `D`: Dash durch den Gegner mit waagerechter Drehung, unverwundbar. Trifft er, ist ein zweites `D` kurz danach ohne Stamina [FEST].
-- Nur der **erste** Dash ist unverwundbar, der freie zweite ist reiner Angriff. Sonst wäre man beim Angreifen dauernd geschützt [VORSCHLAG].
+- `D`: **Schnitt-Dash**, ein Drehangriff durch den Gegner hindurch. Macht **Schnittschaden** und hat **keine iframes** [FEST].
+  - Erster Dash: etwas weiter als heute (4,8 → 5,5 m). Kostet Stamina.
+  - Zweiter Dash: nur wenn der erste trifft. Kostenlos, zwei Drittel so weit (3,7 m), mehr Schnittschaden [FEST].
+  - Sinn: ein Teil abtrennen, dann an der offenen Stelle Kernschaden machen [FEST].
+- Alle Angriffe sind leicht und lassen sich jederzeit abbrechen [FEST]. Das ist ihr Schutz: wegkommen statt unverwundbar sein.
+- Spätere Klingen dürfen den Drehangriff mit Bruchschaden haben [FEST].
 - `D A`: aus dem Dash direkt in den Scherenschnitt [VORSCHLAG].
 - Keine schwere Taste, erst so testen. Fehlt etwas, kommt sie als `A` halten zurück, nicht als eigene Taste [VORSCHLAG].
+- **Testfrage:** Kommen sie allein zurecht, oder sind sie zu verwundbar? Messung im Log: erlittener Schaden je Jagd. In 0.6 waren es im Schnitt
+  41 mit Klingen und 32 mit dem Schwert. Ab etwa dem Doppelten des Schwerts nachbessern, zuerst beim Abbrechen, iframes zuletzt [VORSCHLAG].
 - `F`: Überladen (8 s schneller, mehr Krits). Leiste füllt sich je Treffer und **bleibt** [FEST].
 
 ### Schwert: der Allrounder
@@ -144,7 +154,7 @@ Wucht je Sekunde, Reichweite, Beweglichkeit, Schutz, Leiste.
 1. **Besser in allem** → Fehler: Keine Waffe darf eine andere in jedem Wert erreichen und in einem schlagen.
 2. **Zwilling** → Warnung: Zwei Waffen mit weniger als 10 % Unterschied und gleicher Eigenheit sind überflüssig.
 3. **Kein Platz** → Warnung: Jede Waffe muss irgendwo die beste Wahl sein (Giant × Ziel: erlegen, Teil holen, unterbrechen, überleben).
-4. **Ausreißer** → Warnung: Jagddauer mehr als 15 % neben dem Mittel der übrigen.
+4. **Ausreißer** → Warnung: Jagddauer mehr als 10 % neben dem Ziel ihrer Rolle (Kernwaffen 15 % schneller als Schnitt- und Bruchwaffen).
 
 5. **Alleskönner** → Warnung: Ist eine Waffe gegen mehr als die Hälfte der Giants die beste ihres Typs, lohnt sich keine andere mehr.
 
@@ -191,7 +201,8 @@ Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Schaltkreis** = Spiels
   Deshalb unterbricht jeder schwere Hieb, nicht erst der dritte; auf den käme man nie rechtzeitig.
 - Belohnung stärker als der bisherige Impuls (4,5 s): Der Giant **fällt um und liegt 6 s** [VORSCHLAG].
 - Jede Waffe hat ihre Antwort auf das Aufladen [VORSCHLAG]: Schwert und Hammer unterbrechen, die Axt kontert den Treffer,
-  die **Klingen bleiben dran**: Das glühende Teil zählt solange als offene Stelle (175 % Kern), dann im letzten Moment durchdashen.
+  die **Klingen bleiben dran**: Das glühende Teil zählt solange als offene Stelle (200 % Kern), dann rechtzeitig seitlich herausdashen.
+- „Perfekt ausgewichen“ heißt für alle Waffen: Der Angriff hätte dich getroffen, und du bist im letzten Moment weg. So gilt es auch ohne iframes.
 - Im Log messen: Versuche, Erfolge, zu früh, zu spät. Ziel mit dem Schwert: etwa jeder zweite Versuch sitzt.
 
 **Lesbar statt rot** [FEST]: Trefferflächen passen zum Körperteil. Nahangriffe verraten sich durch Ausholen, rote Flächen gibt es nur
@@ -264,6 +275,7 @@ Ziel [FEST]: echtes 3D, das wie gezeichnetes 2D aussieht, mit mehr Detail; Welt 
 
 ## 10. Reihenfolge
 Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fassung, auch wenn das Limit mittendrin endet.
+**Nach jedem Teil gibt der Nutzer Rückmeldung mit Log; erst danach beginnt der nächste** [FEST].
 
 | Version | Inhalt | Testfrage |
 |---|---|---|
