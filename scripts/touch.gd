@@ -118,9 +118,13 @@ func _input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	queue_redraw()
 
-func _text(center: Vector2, text: String, size_px: int) -> void:
+## Zu breite Beschriftungen werden kleiner, damit sie im Knopf bleiben.
+func _text(center: Vector2, text: String, size_px: int, room := 999.0) -> void:
 	var font := ThemeDB.fallback_font
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	if w > room:
+		size_px = int(size_px * room / w)
+		w = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 	draw_string(font, center + Vector2(-w * 0.5, size_px * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Kit.INK)
 
 func _draw() -> void:
@@ -169,11 +173,11 @@ func _draw() -> void:
 			# Füllstand der Leiste oder Restzeit als Ring am Knopf.
 			var part := p.skill_level()
 			draw_arc(c, b.r - 7.0, -PI / 2, -PI / 2 + TAU * part, 40, Color("2fa893"), 8.0)
-		_text(c, label, 20)
+		_text(c, label, 20, b.r * 1.55)
 	var g := _gear_center()
 	draw_circle(g, 38, Color(Kit.F10, 0.95) if held.values().has("holster") else Color(1, 0.99, 0.96, 0.8))
 	draw_arc(g, 38, 0, TAU, 9, Kit.INK, 3.0)
-	_text(g, "WEG" if p.drawn else "ZIEHEN", 16)
+	_text(g, "WEG" if p.drawn else "ZIEHEN", 16, 60.0)
 	var pc := _pause_center()
 	draw_circle(pc, 34, Color(1, 0.99, 0.96, 0.85))
 	draw_arc(pc, 34, 0, TAU, 9, Kit.INK, 3.0)

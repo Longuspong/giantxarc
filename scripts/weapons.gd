@@ -15,7 +15,7 @@ const DEFS := {
 	"blades": {
 		"name": "Doppelklingen", "short": "Klingen", "element": "titan",
 		"desc": "Kernschaden, immer in Bewegung. Ausweichen ist ein Schnitt-Dash: Er trennt Teile ab, schützt aber nicht. Trifft er, ist ein zweiter frei.\nFähigkeit: Überladen (schneller, mehr Krits).",
-		"meter_name": "ÜBERLADUNG", "meter_max": 100.0, "gain": 4.0, "skill": "ÜBERLADEN",
+		"meter_name": "ÜBERLADUNG", "meter_max": 100.0, "gain": 3.0, "skill": "ÜBERLADEN",
 		"move": 6.4, "run": 7.2, "crit": 0.2, "chain": false, "heavy": false,
 	},
 	"sword": {
@@ -46,17 +46,17 @@ const DODGE := {
 }
 ## Schnitt-Dash der Klingen: geht durch den Gegner hindurch. Der zweite ist frei, wenn der erste trifft.
 const DASH := [
-	{"damage": 30, "mix": SLASH, "stagger": 7, "range": 1.7},
-	{"damage": 46, "mix": SLASH, "stagger": 10, "range": 1.9, "length": 3.7, "time": 0.26},
+	{"damage": 32, "mix": SLASH, "stagger": 7, "range": 1.7},
+	{"damage": 48, "mix": SLASH, "stagger": 10, "range": 1.9, "length": 3.7, "time": 0.26},
 ]
 const DASH_WINDOW := 0.9     # so lange bleibt der zweite Dash frei
 
 const LIGHT := {
 	"blades": [
-		{"windup": 0.13, "recover": 0.22, "damage": 15, "mix": CORE, "stagger": 6, "range": 2.1, "arc": 110, "lunge": 0.5, "pose": "cut_r", "cancel": true},
-		{"windup": 0.12, "recover": 0.22, "damage": 15, "mix": CORE, "stagger": 6, "range": 2.1, "arc": 110, "lunge": 0.5, "pose": "cut_l", "cancel": true},
-		{"windup": 0.13, "recover": 0.24, "damage": 18, "mix": CORE, "stagger": 7, "range": 2.2, "arc": 110, "lunge": 0.6, "pose": "cut_r", "cancel": true},
-		{"windup": 0.24, "recover": 0.4, "damage": 38, "mix": CORE, "stagger": 15, "range": 2.5, "arc": 130, "lunge": 0.9, "pose": "scissor", "cancel": true},
+		{"windup": 0.15, "recover": 0.28, "damage": 20, "mix": CORE, "stagger": 7, "range": 2.1, "arc": 110, "lunge": 0.5, "pose": "cut_r", "cancel": true},
+		{"windup": 0.14, "recover": 0.28, "damage": 20, "mix": CORE, "stagger": 7, "range": 2.1, "arc": 110, "lunge": 0.5, "pose": "cut_l", "cancel": true},
+		{"windup": 0.15, "recover": 0.3, "damage": 24, "mix": CORE, "stagger": 8, "range": 2.2, "arc": 110, "lunge": 0.6, "pose": "cut_r", "cancel": true},
+		{"windup": 0.28, "recover": 0.46, "damage": 46, "mix": CORE, "stagger": 17, "range": 2.5, "arc": 130, "lunge": 0.9, "pose": "scissor", "cancel": true},
 	],
 	# Kleine Säbelschwünge, dann ein Stich.
 	"sword": [
@@ -65,9 +65,9 @@ const LIGHT := {
 		{"windup": 0.28, "recover": 0.46, "damage": 52, "mix": SLASH, "stagger": 16, "range": 3.3, "arc": 50, "lunge": 1.3, "pose": "stab", "cancel": true},
 	],
 	"hammer": [
-		{"windup": 0.34, "recover": 0.38, "damage": 64, "mix": SMASH, "stagger": 24, "range": 2.8, "arc": 120, "lunge": 0.4, "pose": "hammer"},
-		{"windup": 0.36, "recover": 0.4, "damage": 76, "mix": SMASH, "stagger": 27, "range": 2.8, "arc": 140, "lunge": 0.4, "pose": "hammer"},
-		{"windup": 0.54, "recover": 0.62, "damage": 124, "mix": SMASH, "stagger": 50, "range": 3.0, "arc": 120, "lunge": 0.8, "pose": "hammer", "loads": true},
+		{"windup": 0.34, "recover": 0.38, "damage": 56, "mix": SMASH, "stagger": 24, "range": 2.8, "arc": 120, "lunge": 0.4, "pose": "hammer"},
+		{"windup": 0.36, "recover": 0.4, "damage": 66, "mix": SMASH, "stagger": 27, "range": 2.8, "arc": 140, "lunge": 0.4, "pose": "hammer"},
+		{"windup": 0.54, "recover": 0.62, "damage": 106, "mix": SMASH, "stagger": 50, "range": 3.0, "arc": 120, "lunge": 0.8, "pose": "hammer", "loads": true},
 	],
 }
 
@@ -87,7 +87,7 @@ const LINKS := {
 	"thrust": {"windup": 0.14, "recover": 0.4, "damage": 58, "mix": CORE, "stagger": 14, "range": 3.4, "arc": 50, "lunge": 2.4, "pose": "stab", "cancel": true},
 	"rollcut": {"windup": 0.34, "recover": 0.5, "damage": 88, "mix": BREAK, "stagger": 38, "range": 3.2, "arc": 110, "lunge": 1.6, "pose": "leap", "interrupts": true},
 	# Klingen: aus dem Dash direkt in den Scherenschnitt.
-	"scissor": {"windup": 0.12, "recover": 0.36, "damage": 34, "mix": CORE, "stagger": 13, "range": 2.5, "arc": 130, "lunge": 0.7, "pose": "scissor", "cancel": true},
+	"scissor": {"windup": 0.14, "recover": 0.42, "damage": 42, "mix": CORE, "stagger": 13, "range": 2.5, "arc": 130, "lunge": 0.7, "pose": "scissor", "cancel": true},
 }
 
 ## Haltungen des Schwerts: Taste nach der Fähigkeitstaste -> Wirkung.
@@ -110,9 +110,9 @@ const WAVE_SPEED := 22.0
 const HAMMER_CHARGE_COST := 24.0
 const HAMMER_CHARGE_TIMES := [0.0, 0.5, 1.1, 1.8]
 const HAMMER_CHARGE := [
-	{"windup": 0.22, "recover": 0.5, "damage": 70, "mix": SMASH, "stagger": 28, "range": 3.0, "arc": 120, "lunge": 0.3, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.55, "damage": 128, "mix": SMASH, "stagger": 54, "range": 3.2, "arc": 130, "lunge": 0.8, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.65, "damage": 204, "mix": SMASH, "stagger": 90, "range": 3.4, "arc": 150, "lunge": 1.0, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.8, "damage": 312, "mix": SMASH, "stagger": 140, "range": 3.8, "arc": 360, "lunge": 1.2, "pose": "hammer"},
+	{"windup": 0.22, "recover": 0.5, "damage": 62, "mix": SMASH, "stagger": 28, "range": 3.0, "arc": 120, "lunge": 0.3, "pose": "hammer"},
+	{"windup": 0.2, "recover": 0.55, "damage": 114, "mix": SMASH, "stagger": 54, "range": 3.2, "arc": 130, "lunge": 0.8, "pose": "hammer"},
+	{"windup": 0.2, "recover": 0.65, "damage": 182, "mix": SMASH, "stagger": 90, "range": 3.4, "arc": 150, "lunge": 1.0, "pose": "hammer"},
+	{"windup": 0.2, "recover": 0.8, "damage": 276, "mix": SMASH, "stagger": 140, "range": 3.8, "arc": 360, "lunge": 1.2, "pose": "hammer"},
 ]
 const IMPULSE := {"cooldown": 18.0, "range": 6.0, "stagger": 90.0}

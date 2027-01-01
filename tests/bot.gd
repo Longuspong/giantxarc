@@ -578,6 +578,10 @@ func _part_waffen(w: World) -> void:
 	await _press("skill")
 	_check("Haltung wird gewählt", p.stance_pick > 1.5 and p.meter == 100.0)
 	await _shot("haltung_waehlen")
+	p.stamina = 100.0
+	await _press("dodge")
+	_check("Ausweichen geht auch beim Wählen", p.state == "dodge" and p.stance_pick > 0.0)
+	await _ready_again()
 	await _press("heavy")
 	_check("F, schwer = Rupture", p.stance.get("id", "") == "rupture" and p.meter == 0.0 and p.state == "idle")
 	target.position = p.position + Vector3(0, 0, 8.5)

@@ -21,7 +21,7 @@ static var DEFS := {
 		"model": "rammbock",
 		"color": Kit.ENEMY,  # Fußspuren
 		"route": ["field", "grove", "crater", "pipes", "basin"],  # immer entlang der Gänge
-		"hp": 12000.0, "size": 1.0, "damage": 1.0, "radius": 2.0,
+		"hp": 14000.0, "size": 1.0, "damage": 1.0, "radius": 2.0,
 		"speed": 2.5, "turn": 1.5, "pause": [0.8, 1.6], "keep": 4.2,  # keep = so nah kommt er heran
 		"stagger": 620.0,
 		# Unter 40 % Leben: 15 s schneller, dann überhitzt er und braucht 25 s bis zum nächsten Mal.
@@ -50,7 +50,7 @@ static var DEFS := {
 		},
 		# Alpha im Nest: überschreibt Werte, parts kommen dazu.
 		"alpha": {
-			"name": "Alpha-Rammbock", "hp": 17000.0, "size": 1.2, "damage": 1.3,
+			"name": "Alpha-Rammbock", "hp": 19500.0, "size": 1.2, "damage": 1.3,
 			"parts": {
 				"spike": {"name": "Alpha-Dorn", "kind": "break", "offset": Vector3(0, 0, 0.9), "hp": 1100.0, "drop": "Alpha-Dorn"},
 			},
@@ -62,7 +62,7 @@ static var DEFS := {
 		"model": "marder",
 		"color": Color("c2408f"),
 		"route": ["pipes", "crater", "wreck", "crater", "grove", "field", "basin"],
-		"hp": 9500.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
+		"hp": 11500.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
 		"speed": 6.4, "turn": 4.5, "pause": [0.9, 1.7], "keep": 3.0,
 		"stagger": 500.0,
 		"orbit": 6.0,                       # umkreist den Spieler in diesem Abstand

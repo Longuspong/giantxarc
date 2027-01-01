@@ -8,8 +8,10 @@ for part in welt jagd nest basis zwei waffen kampf pruefstand marder; do
 	XDG_DATA_HOME="$tmp/$part" timeout 170 "${GODOT:-godot}" --headless --fixed-fps 60 -s tests/bot.gd -- --part=$part > "$tmp/$part.log" 2>&1 &
 	pids+=($!)
 done
+"${GODOT:-godot}" --headless -s tests/balance.gd > "$tmp/balance.log" 2>&1 &
+pids+=($!)
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
-grep -hE "ok$|FEHLER|bestanden|hängt|SCRIPT ERROR|   at: .*gd|aufbau" "$tmp"/*.log
+grep -hE "ok$|FEHLER|Warnung|bestanden|hängt|SCRIPT ERROR|   at: .*gd|aufbau" "$tmp"/*.log
 rm -r "$tmp"
 exit $status

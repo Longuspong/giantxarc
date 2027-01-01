@@ -259,6 +259,7 @@ func _add_stagger(amount: float) -> void:
 		return
 	stagger += amount
 	if stagger >= def.stagger:
+		game.count("betaeubt")
 		knock_down(4.0, "BETÄUBT")
 
 func knock_down(time: float, text: String) -> void:

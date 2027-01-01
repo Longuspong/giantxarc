@@ -169,6 +169,8 @@ func _read_input(delta: float) -> void:
 	dodge_held = dodge_held + delta if Input.is_action_pressed("dodge") else 0.0
 	if Input.is_action_just_pressed("holster") and state == "idle":
 		toggle_gear()
+	if drawn and Input.is_action_just_pressed("dodge"):
+		dodge_want = 0.35
 	# Haltung wählen: Die drei Kampftasten haben solange eine andere Bedeutung.
 	if stance_pick > 0.0:
 		for key in Weapons.STANCES:
@@ -182,9 +184,7 @@ func _read_input(delta: float) -> void:
 		return
 	if Weapons.DEFS[weapon].heavy and (Input.is_action_just_pressed("heavy") or (Weapons.DEFS[weapon].chain and game.use_touch and Input.is_action_pressed("heavy"))):
 		queued = "heavy"
-	if Input.is_action_just_pressed("dodge"):
-		dodge_want = 0.35
-	if Input.is_action_just_pressed("skill") and state != "dead":
+	if Input.is_action_just_pressed("skill"):
 		_use_skill()
 
 ## Mit weggesteckter Waffe läuft er schneller und kann rennen; das kostet nur im Kampf Ausdauer.

@@ -341,7 +341,7 @@ func animate(p: Player, delta: float) -> void:
 	var stride := [0.0, 0.0]
 	var bend := [0.12, 0.12]
 	rotation = Vector3.ZERO
-	position.y = 0.0
+	position = Vector3.ZERO
 
 	if run:
 		lean = 0.28 * pace
@@ -387,8 +387,9 @@ func animate(p: Player, delta: float) -> void:
 					bend = [1.1, 0.5]
 					_spread_blades(fast)
 				"roll":  # Rolle über die Schulter
+					# Um die Körpermitte drehen, nicht um die Füße.
 					rotation.x = TAU * smoothstep(0.0, 1.0, k)
-					bob = -0.34 * sin(k * PI)
+					position = Vector3(0, 0.95 - 0.4 * sin(k * PI), 0) - Basis(Vector3.RIGHT, rotation.x) * Vector3(0, 0.95, 0)
 					lean = 0.9 * sin(k * PI)
 					stride = [-1.5 * sin(k * PI), -1.2 * sin(k * PI)]
 					bend = [2.0 * sin(k * PI), 1.9 * sin(k * PI)]
