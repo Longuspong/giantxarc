@@ -128,6 +128,17 @@ Mit dem Fortschritt steigt auch die Stärke der Ausrüstung [FEST]. Jedes Rezept
 | *veredelt* | Alpha-Titan-Systemkern | Alphas in Nestern | 140 % (heute +5) | **zweite Fassung** (zweite Zelle oder ein WENN) |
 | *elite* (nach dem MVP) | Elite-Titan-Systemkern | Elite-Einsätze, man kommt schon ausgerüstet | 160 % | – |
 
+**Kosten** [FEST, wenn nicht anders markiert]:
+
+| Was | Giant-Teile | Material | Systemkerne | Dazu |
+|---|---|---|---|---|
+| Ein Rüstungsteil | 2 verschiedene, je 3–5 | 2 verschiedene, je 5–10 | – | 30–40 Credits |
+| Eine Waffe (im MVP: Stufe *gehärtet*) | 6 von einem | 10 von einem | 5 des Elements | eine wechselnde Zutat: Teil, Ressource oder besonderer Systemkern |
+| Weitere Stufen | je Stufe verschieden | je Stufe verschieden | *veredelt*: 3 Alpha-Kerne, weil jeder ein ganzes Nest ist [VORSCHLAG] | wechselnde Zutat |
+
+Nachgerechnet mit heutiger Beute (1 Teil je Bruchstelle, 1 Systemkern je Sieg, wenn alles fällt): eine Waffe 5–6 Jagden, ein ganzes Set 5–10.
+Genug, um stolz zu sein, ohne endlos zu werden. Material: 40–80 je Set, also muss jede Jagd am Weg 8–10 abwerfen (3–4 Fundstellen zu 2–3 Stück).
+
 - Jeder erlegte Giant gibt **sicher einen** Systemkern seiner Art, kein Glück nötig [VORSCHLAG].
 - So hat jede Waffe auch beim Farmen ihre Rolle: Klingen erlegen schnell und holen Systemkerne, Hammer und Axt holen Teile.
 - Die Stärke kommt vom Schwierigkeitsgrad, nicht von der Region. Regionen bringen andere Elemente, Waffen und Sets.
@@ -137,7 +148,7 @@ Mit dem Fortschritt steigt auch die Stärke der Ausrüstung [FEST]. Jedes Rezept
 ### Welcher Grind gut ist [FEST]
 - **Ja:** gezielt jagen, um verschiedene Waffen und Sets zu sammeln, auch viele Schwerter. Davon lebt der Wiederspielwert.
 - **Nein:** 100 Stück von etwas sammeln, nur für die nächste Stufe, oder endlos auf Zufall hoffen.
-- Geregelt wird über kleine Stückzahlen: höchstens 4–6 gleiche Teile je Rezept, eine Waffe in etwa 2–4 Jagden [VORSCHLAG].
+- Man darf stolz auf ein Set sein: Herstellen soll etwas dauern [FEST]. Mengen stehen in der Kostentabelle oben.
 - Jeder neue Giant bringt ein Element, ein Rüstungsset und Waffen dazu [VORSCHLAG].
 
 ### Schaltkreis: ersetzt Module und Kombinationen
@@ -169,7 +180,7 @@ Umsetzung [VORSCHLAG]: Es gibt nur zwei Sorten Teile.
 - Vier Teile [FEST]: **Kopf, Harnisch, Beine, Füße**. Set-Boni bei **2 und 4** Teilen [FEST]. Mischen (2 + 2) ist gleichwertig.
 - Jede Region hat eigene Rüstungen und Waffen mit eigener Spezialisierung [FEST].
 - Das getroffene Teil bestimmt das Rüstungsteil [VORSCHLAG]: Maske → Kopf, Seiten oder Sicheln → Harnisch, Schwanz → Beine,
-  Schwanzspitze oder Kern → Füße. Ein Set braucht etwa 3–4 Jagden.
+  Schwanzspitze oder Kern → Füße. Kosten siehe oben.
 - Boni ändern den Spielstil, keine reinen Schadensprozente [VORSCHLAG]. Rüstung hat keine Fassungen, damit es übersichtlich bleibt.
 
 | Set [VORSCHLAG] | 2 Teile | 4 Teile |
@@ -219,7 +230,9 @@ Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Waffe** = Element und 
 ## 4. Bewegung: Waffe weg oder bereit [FEST]
 - **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
 - **Waffe bereit:** langsamer (Klingen 7,2 → 6,4, Schwert 6,6 → 6,0, Axt 5,8, Hammer bleibt 5,8 m/s).
-- `D` halten steckt die Waffe weg und rennt, so braucht es keine weitere Taste [VORSCHLAG].
+- **Wegstecken** [FEST]: kleiner Knopf oben rechts **oder** `D` gedrückt halten. Mit Animation (etwa 0,5 s), nicht sofort.
+- **Mit weggesteckter Waffe** gibt es nur [FEST]: **Schlag** (zieht und schlägt in einer Bewegung, immer der Hauptangriff), **Ziehen** ohne Schlag
+  (derselbe kleine Knopf) und **Rennen** anstelle des Ausweichens, ohne iframes. Das Kit bleibt erreichbar [VORSCHLAG].
 - Klettern an festen Kanten mit zwei Höhen je Raum, kein freies Klettern überall [VORSCHLAG].
 - Später bestimmt auch das Gewicht der Rüstung das Tempo.
 
@@ -320,12 +333,16 @@ Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt,
 
 ### 0.7a im Detail
 Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:
-1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen. Klingen kämen so kaum an den Kern. Neu entscheidet die
-   Schadensart, was in Reichweite Vorrang hat: Kern → offene Stelle, Schnitt → Teil zum Abtrennen, Bruch → Teil zum Brechen.
-   Auf dem Handy dreht sich der Schlag heute immer zur **Mitte** des Giants (`aim_direction` in `main.gd`). Mit schmaleren Schlägen ginge er an
-   Schwanz oder Sichel vorbei. Neu: Er dreht sich zum passenden Teil in Reichweite, sonst zur Mitte. Man wählt das Teil also über seine Position.
-2. **Waffe weg:** Ausweichen ist dann bei allen Waffen ein einfacher Dash ohne iframes, sonst steckt man zum Ausweichen die Waffe weg.
-   Rennen kostet im Kampf Stamina, sonst nicht.
+1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen, und auf dem Handy dreht sich jeder Schlag zur **Mitte** des
+   Giants (`aim_direction` in `main.gd`). Klingen kämen so kaum an den Kern. Neu:
+   - Die Schadensart sucht sich in Reichweite das passende Ziel [FEST]: Kern → offene Stelle, Schnitt → Teil zum Abtrennen, Bruch → Teil zum Brechen.
+   - **Einstellung „Schläge in Blickrichtung“**, ein und aus [FEST].
+     *Aus* (Start) [VORSCHLAG]: Der Schlag dreht sich zum passenden Teil; drückt man den Stick, gewinnt das Teil in Stickrichtung.
+     *Ein:* Der Schlag geht genau dahin, wohin die Figur schaut, ohne Nachdrehen. Liegen dort mehrere Teile, zählt weiter das passende.
+   - Das Teil, das der nächste Schlag träfe, leuchtet in beiden Fällen schwach auf [VORSCHLAG].
+   - Das Log notiert die Einstellung und wie viele Treffer auf dem passenden Teil landen, so sieht man, was besser funktioniert.
+2. **Einstellungen** (fehlen noch), erreichbar in der Pause und zuhause: Blickrichtung, Vibration, Kamerawackeln, Bodenflächen immer anzeigen.
+   Lautstärke kommt mit dem Ton. Rennen kostet im Kampf Stamina, sonst nicht [VORSCHLAG].
 3. **Haltung wählen:** Nach `F` sind 2 s Zeit, die Tasten zeigen solange die Haltungen an. Man kann dabei laufen.
 4. **Hammer** bleibt wie in 0.6; sein Impuls liegt auf der Fähigkeitstaste. Aufladen kostet schon Stamina.
 5. **Drahtmarder** behält seine Angriffe; Zickzack und Drahtfächer laden sichtbar auf und sind unterbrechbar.
