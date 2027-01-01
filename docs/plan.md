@@ -111,6 +111,27 @@ Teile statt Schrott [FEST]. Vorschlag: **3 große Stufen** statt 5 Klicks, jede 
 
 Stufe 3 ist so stark wie heute +5. Alte Spielstände werden umgerechnet.
 
+### Elemente (nach dem MVP, ab 0.7a in den Daten vorbereitet)
+- Ein Element **wandelt** einen Anteil des Grundschadens um, es kommt nichts obendrauf [FEST]. Die Schadensart bleibt: Aus 100 Schnitt
+  mit 20 % Feuer werden 80 Schnitt + 20 Schnitt-Feuer. Die Trefferort-Tabelle aus Abschnitt 2 gilt für beide Teile.
+- Nur der umgewandelte Teil hängt von der Affinität ab [FEST]; Faktoren [VORSCHLAG]: wirksam ×1,5, schwach ×0,5, sonst ×1.
+  Im Beispiel also 110, 90 oder 100. Spürbar, aber kein Machtsprung und keine Falle.
+- **Belastung** [FEST: ähnlich xARC]: Der umgewandelte Schaden füllt je Giant und Element ein Konto; ist es voll, löst der Status aus
+  (Feuer: brennt). Gezählt wird Schaden statt Treffer, sonst wären schnelle Waffen immer die besseren Elementwaffen [VORSCHLAG].
+- **Giants** tragen Elemente. **Chaos-Giants**: Die Rüstung hat ein anderes Element als der Kern [FEST].
+- **Elementzelle** [VORSCHLAG]: Das Element steckt als Zelle in der Waffe und färbt die Schneide. Einmal aus den Teilen eines Element-Giants
+  gebaut, passt sie in jede Waffe. Sonst bräuchte man jede Waffe je Element einmal, also Grind.
+- **Zweite Zelle** auf der höchsten Stufe [VORSCHLAG]: eine wirkt auf Schnitt/Bruch, eine auf Kern. Das ist die Antwort auf Chaos-Giants.
+- Anzeige: Farbe = Schadensart, kleines Symbol = Element. Keine zwölf einzelnen Schadensnamen.
+
+**Kein „Normal“** [FEST]: Waffen und Giants von heute sind vom Typ **Arcstahl** [Name VORSCHLAG; andere: Titan, Schwarzstahl, Sternstahl,
+Wolframstahl]. „Legierung“ ist schon eine Ressource. Der Typ kann selbst etwas [VORSCHLAG]:
+- *Arcstahl-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
+- *Arcstahl-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
+- Aufwertungen heißen *roh → gehärtet → veredelt* (die drei Stufen oben).
+
+Stufe = Stärke, Bauart = Handhabung und Aussehen, Zelle = Element. Jede Sache hat genau eine Aufgabe.
+
 ## 4. Bewegung: Waffe weg oder bereit [FEST]
 - **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
 - **Waffe bereit:** langsamer (Klingen 7,2 → 6,4, Schwert 6,6 → 6,0, Axt 5,8, Hammer bleibt 5,8 m/s).
@@ -221,6 +242,8 @@ Nach dem MVP: Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-
 - Im Log ergänzen: Ausweichen, schwere Angriffe, Kits, Pylonen, Schaden je Art, Haltung, Konter.
 
 ## 12. Hinweise für die Umsetzung
+- Schon in 0.7a: Waffen und Giant-Teile bekommen ein Feld `element` (vorerst überall `arcstahl`), der Kern ein eigenes. Schaden läuft durch eine
+  einzige Funktion (Art, Ort, Element), damit Elemente später nur Daten sind.
 - `weapons.gd`: je Angriff `type` (slash/break/core oder Mischung) statt `AFFINITY` in `items.gd`; `cancel` je Angriff.
 - `touch.gd`: Impuls-Taste wird Fähigkeitstaste, Beschriftung je Waffe und Zustand; schwere Taste bei Klingen ausblenden.
 - `wave.gd` für Rupture Stance (klein) und das spätere Druckwellen-Schwert weiterverwenden.
