@@ -322,7 +322,8 @@ Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt,
 Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:
 1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen. Klingen kämen so kaum an den Kern. Neu entscheidet die
    Schadensart, was in Reichweite Vorrang hat: Kern → offene Stelle, Schnitt → Teil zum Abtrennen, Bruch → Teil zum Brechen.
-   Der Stick bestimmt weiter die Richtung; so zielt man über seine Position.
+   Auf dem Handy dreht sich der Schlag heute immer zur **Mitte** des Giants (`aim_direction` in `main.gd`). Mit schmaleren Schlägen ginge er an
+   Schwanz oder Sichel vorbei. Neu: Er dreht sich zum passenden Teil in Reichweite, sonst zur Mitte. Man wählt das Teil also über seine Position.
 2. **Waffe weg:** Ausweichen ist dann bei allen Waffen ein einfacher Dash ohne iframes, sonst steckt man zum Ausweichen die Waffe weg.
    Rennen kostet im Kampf Stamina, sonst nicht.
 3. **Haltung wählen:** Nach `F` sind 2 s Zeit, die Tasten zeigen solange die Haltungen an. Man kann dabei laufen.
