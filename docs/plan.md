@@ -115,8 +115,8 @@ In unsere Welt übersetzt: dunkler Verbundstiel, weiße Klingenplatten mit blaue
 ### Waffen aufwerten
 Teile statt Schrott [FEST]. **3 große Stufen** statt 5 Klicks, jede eine Jagd mit klarem Ziel [VORSCHLAG]. Im MVP eine Waffe je Typ [FEST].
 1. *roh:* die Startwaffe.
-2. *gehärtet:* passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt). Öffnet den **Schaltkreis**.
-3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet den Platz für eine **Energiezelle**.
+2. *gehärtet:* passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt). Öffnet die **erste Fassung** (nur Energiezellen).
+3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet die **zweite Fassung** (zweite Zelle oder ein WENN).
 
 *veredelt* ist so stark wie heute +5. Alte Spielstände werden umgerechnet, alte Module zu Material.
 
@@ -127,14 +127,26 @@ Teile statt Schrott [FEST]. **3 große Stufen** statt 5 Klicks, jede eine Jagd m
 - Jeder neue Giant bringt ein Element, ein Rüstungsset und Waffen dazu [VORSCHLAG].
 
 ### Schaltkreis: ersetzt Module und Kombinationen
-Das heutige System ist zu beliebig und fliegt raus [FEST]. Gewünscht: Kombinationen, die den Spielstil prägen, mit Einschränkungen [FEST].
-Ersatz [VORSCHLAG]: Zwei verbundene Fassungen in der Waffe ergeben eine selbst gebaute Regel, **WENN** (Auslöser) → **DANN** (Wirkung).
-- WENN z. B.: perfekt ausgewichen · Angriff unterbrochen · Teil ab oder kaputt · Kombo beendet.
-- DANN z. B.: Stamina zurück · Waffenleiste füllt sich · nächster Treffer mit mehr Wucht · kleine Schockwelle.
-- **Nicht beliebig:** Jede Fassung nimmt nur ihre Sorte. Umbauen geht nur in der Schmiede und kostet etwas Credits. Der Waffentyp
-  entscheidet mit: Klingen können nicht unterbrechen, also taugt dieser Auslöser dort nicht und wird gar nicht erst angeboten.
-- **Von selbst ausgeglichen:** Seltene Auslöser machen die Wirkung stark, häufige schwach (Stärke = Budget ÷ Häufigkeit).
-- Vier mal vier Teile ergeben 16 Regeln. Einige Paare können mehr, als dransteht; das findet man erst **im Kampf** heraus.
+Das heutige System ist zu beliebig und fliegt raus [FEST]. Der Schaltkreis bietet **feste Werte und WENN–DANN nebeneinander**: einfach am Anfang,
+komplex erst später, nie Pflicht [FEST]. Schwere Auslöser verstärken die Wirkung deutlich [FEST].
+
+Umsetzung [VORSCHLAG]: Es gibt nur zwei Sorten Teile.
+- **Energiezelle:** wirkt immer, klein und mit Nachteil, z. B. +10 % Schnitt, −10 % Bruch.
+- **Auslöser (WENN):** kommt in die Fassung daneben. Dann wirkt dieselbe Zelle nur noch nach dem Auslöser, dafür stark und ohne Nachteil.
+
+| Dieselbe Zelle | Wirkung (Beispielwerte) |
+|---|---|
+| allein | +10 % dauerhaft, mit Nachteil |
+| WENN Kombo beendet | +15 % für 5 s |
+| WENN perfekt ausgewichen | +20 % für 6 s |
+| WENN Angriff unterbrochen | +35 % für 10 s (Obergrenze) |
+
+- Mit einer Fassung (*gehärtet*) gibt es nur feste Werte. Erst mit der zweiten (*veredelt*) wählt man: zwei Zellen oder Zelle mit WENN.
+- Wer selten unterbricht, verliert nichts: Zwei feste Zellen sind im Schnitt gleich stark, WENN lohnt sich für gute Spieler und passende Waffen.
+- Auslöser, die eine Waffe nicht kann, werden nicht angeboten (Klingen: unterbrechen).
+- Umbauen auf der Station **und im Basislager**, nicht mitten in der Jagd. Kostet etwas Credits, nichts geht verloren.
+- MVP: 6 Zellen und 4 Auslöser (Kombo beendet, perfekt ausgewichen, unterbrochen, Teil ab oder kaputt). Zellen mit Affinität kommen mit den Elementen.
+- Einige Paare können mehr, als dransteht; das findet man erst **im Kampf** heraus.
 
 ### Rüstungssets
 - Vier Teile [FEST]: **Kopf, Harnisch, Beine, Füße**. Set-Boni bei **2 und 4** Teilen [FEST]. Mischen (2 + 2) ist gleichwertig.
@@ -158,7 +170,10 @@ Wucht je Sekunde, Reichweite, Beweglichkeit, Schutz, Leiste.
 
 5. **Alleskönner** → Warnung: Ist eine Waffe gegen mehr als die Hälfte der Giants die beste ihres Typs, lohnt sich keine andere mehr.
 
-Dieselben Regeln gelten für Rüstungssets, Energiezellen und Schaltungen.
+6. **Geschenkter Nachteil** → Fehler: Der Nachteil einer Zelle muss etwas treffen, das die Waffe wirklich nutzt. „−10 % Bruch“ kostet Klingen
+   nichts, dort braucht dieselbe Zelle einen anderen Nachteil oder passt nicht hinein.
+
+Dieselben Regeln gelten für Rüstungssets, Energiezellen und Auslöser.
 - **Neue Region = neue Möglichkeiten, nicht höhere Zahlen.** Neue Stufen gelten für alle Waffen, alte lassen sich mitziehen.
 - Waffen desselben Typs teilen Kombos und Rolle, unterscheiden sich aber in **Fähigkeit und einer passiven Eigenheit**.
   Beispiel: Standardschwert mit Haltungen, späteres Schwert mit Druckwelle. Beides Allrounder, anderer Spielstil.
@@ -183,7 +198,7 @@ Wolframstahl]. „Legierung“ ist schon eine Ressource. Der Typ kann selbst etw
 - *Arcstahl-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
 - *Arcstahl-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
 
-Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Schaltkreis** = Spielstil, **Waffe** = Element und Eigenheit, **Energiezelle** = Feinschliff mit Nachteil, **Rüstungsset** = Überleben und Bewegung.
+Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Waffe** = Element und Eigenheit, **Schaltkreis** = Spielstil, **Rüstungsset** = Überleben und Bewegung.
 
 ## 4. Bewegung: Waffe weg oder bereit [FEST]
 - **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
