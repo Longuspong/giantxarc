@@ -48,8 +48,8 @@ Schadenszahlen bekommen je Art eine Farbe. Fernkampf später: Munition bestimmt 
 
 | Waffe | Haupt / Neben | Treffer je s heute → Ziel | Ausweichen | Unterbrechen |
 |---|---|---|---|---|
-| Doppelklingen | Kern / Schnitt, Bruch sehr schwach | 3,9 → 2,4 | Schnitt-Dash | gar nicht, nur per Gadget |
-| Schwert | alles, je nach Schlag | 1,5 → 1,0 | Rolle | dritter schwerer Hieb |
+| Doppelklingen | Kern / Schnitt, Bruch sehr schwach | 3,9 → 2,4 | Schnitt-Dash | gar nicht; nutzen das Aufladen anders aus |
+| Schwert | alles, je nach Schlag | 1,5 → 1,0 | Rolle | jeder schwere Hieb im richtigen Moment |
 | Klingenaxt (neu) | Schnitt / Kern beim Konter | 0,7 | kleiner Seitsprung | perfekter Konter |
 | Stanzhammer | Bruch / etwas Kern | 0,5 → 0,4 | hoher Sprung | Impuls-Slam |
 
@@ -61,11 +61,13 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 ### Doppelklingen: viel Körper, immer in Bewegung
 - `A A A A`: drei Schnitte aus der Hüfte, dann Scherenschnitt mit beiden Klingen.
 - `D`: Dash durch den Gegner mit waagerechter Drehung, unverwundbar. Trifft er, ist ein zweites `D` kurz danach ohne Stamina [FEST].
+- Nur der **erste** Dash ist unverwundbar, der freie zweite ist reiner Angriff. Sonst wäre man beim Angreifen dauernd geschützt [VORSCHLAG].
 - `D A`: aus dem Dash direkt in den Scherenschnitt [VORSCHLAG].
+- Keine schwere Taste, erst so testen. Fehlt etwas, kommt sie als `A` halten zurück, nicht als eigene Taste [VORSCHLAG].
 - `F`: Überladen (8 s schneller, mehr Krits). Leiste füllt sich je Treffer und **bleibt** [FEST].
 
 ### Schwert: der Allrounder
-- `A A A`: kleine Säbelschwünge, dann Stich → Schnitt. `S S S`: Hiebe mit Körpereinsatz → Bruch, der dritte unterbricht.
+- `A A A`: kleine Säbelschwünge, dann Stich → Schnitt. `S S S`: Hiebe mit Körpereinsatz → Bruch.
 - `A A S`: schneller Aufwärtshieb. `S A`: Rückhandschnitt, hält die Kombo am Laufen [VORSCHLAG].
 - `D` ist eine Rolle mit iframes. Direkt danach `A` = Ausfallstoß, `S` = Rollhieb von oben [`A` FEST, `S` VORSCHLAG].
 - **Wutleiste** [FEST]: füllt sich durch Treffer, Kombos zählen mehr. Voll bleibt sie, solange man kämpft.
@@ -77,7 +79,11 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 - Nicht mehr jeder Schlag ist eine Drehung [FEST].
 
 ### Klingenaxt: kontern und drehen
-- `A A A A`: weite Drehschläge, jeder so schwer wie anderswo ein schwerer. Der erste und vierte lassen sich aufladen [FEST].
+- `A A A A`, jeder Schlag so schwer wie anderswo ein schwerer [FEST]:
+  1. **Überkopf:** hinter dem Rücken ausgeholt, über den Kopf nach unten. Aufladbar.
+  2. und 3. zwei **Drehschläge**.
+  4. **Aufwärts:** wieder hinter dem Rücken aufgeladen, dann dicht am Körper vorbei vom Boden nach oben. Aufladbar.
+- `A` gedrückt halten spielt die ganze Kombo mit voll geladenem ersten und vierten Schlag [VORSCHLAG].
 - `S` halten: **Block**. Jeder gefangene Treffer kostet Stamina; ist sie leer, taumelt man. Loslassen = Rundumschlag [FEST].
 - `S` genau im Moment des Treffers loslassen: **Konter**. Kein Schaden, viel Kernschaden, unterbricht [VORSCHLAG: Kern statt Bruch,
   weil der Konter so gegen wütende Giants mit offenen Stellen am stärksten ist].
@@ -114,14 +120,25 @@ Stufe 3 ist so stark wie heute +5. Alte Spielstände werden umgerechnet.
 
 ## 5. Giants
 
+### Unterbrechen
+- Nur **sichtbar aufgeladene** Angriffe lassen sich unterbrechen [FEST]. Knappes Fenster, aber mit Zeit zum Reagieren [FEST].
+- Hinweis: Das Körperteil, das auflädt, glüht türkis und wird heller, dazu später ein Ton [VORSCHLAG].
+- Fenster zum Start: **1,3 s** [VORSCHLAG]. Rechnung fürs Schwert: 0,4 s reagieren + bis 0,4 s laufender Schlag + 0,5 s ausholen.
+  Deshalb unterbricht jeder schwere Hieb, nicht erst der dritte; auf den käme man nie rechtzeitig.
+- Belohnung stärker als der bisherige Impuls (4,5 s): Der Giant **fällt um und liegt 6 s** [VORSCHLAG].
+- Jede Waffe hat ihre Antwort auf das Aufladen [VORSCHLAG]: Schwert und Hammer unterbrechen, die Axt kontert den Treffer,
+  die **Klingen bleiben dran**: Das glühende Teil zählt solange als offene Stelle (175 % Kern), dann im letzten Moment durchdashen.
+- Im Log messen: Versuche, Erfolge, zu früh, zu spät. Ziel mit dem Schwert: etwa jeder zweite Versuch sitzt.
+
 **Lesbar statt rot** [FEST]: Trefferflächen passen zum Körperteil. Nahangriffe verraten sich durch Ausholen, rote Flächen gibt es nur
 noch bei Flächenangriffen. Vorschlag: Die ersten drei Male zeigt jeder neue Angriff noch seine Fläche, danach nicht mehr.
-Unterbrechbare Angriffe glühen beim Ausholen türkis [VORSCHLAG].
+
 
 | Rammbock | Änderung | Unterbrechbar |
 |---|---|---|
 | Biss | schmal vor dem Maul (heute 100° und 5,2 m weit); im Overclock drei hintereinander | nein |
-| Sturm, Stampfer | mehr Schaden (+30 %) | ja |
+| Stampfer | mehr Schaden (+30 %) | nein |
+| Sturm | mehr Schaden (+30 %) | ja |
 | Laser | schwenkt im Viertelkreis von rechts nach links, im Overclock auch zurück | ja |
 | Mörser | bleibt, mit Pylonen | ja |
 
@@ -131,7 +148,7 @@ Unterbrechbare Angriffe glühen beim Ausholen türkis [VORSCHLAG].
 | Hechtsprung | duckt sich sichtbar; bis zu vier Sprünge am Stück als Stamina-Prüfung | nein |
 | Zickzack | bleibt | nur beim ersten Ausholen |
 | Ölsalve statt Drahtfächer | rechts, links, Mitte nacheinander; Pfützen bremsen | ja |
-| Klingenkette (nur wütend) | zieht dich heran; weg, sobald die Schwanzspitze ab ist | ja |
+| Klingenkette (nur wütend) | zieht dich heran; weg, sobald die Schwanzspitze ab ist | nein |
 
 **Wut** [FEST] hat jeder Giant, jeder auf seine Art: Beim Rammbock ist es der Overclock (viel schneller), der Marder greift dichter
 hintereinander an. Sie endet nach etwa 20 s mit kurzer Erschöpfung. Man kann zurückschlagen, unterbrechen oder abwarten.
@@ -186,7 +203,8 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 
 | Version | Inhalt | Testfrage |
 |---|---|---|
-| **0.7 Kampf** | 1. Drei Schadensarten, Kernschock, Farben · 2. Tempo, Abbrechen, Waffe weg/bereit, Rennen · 3. Klingen, Schwert, Hammer neu · 4. Klingenaxt · 5. Trefferflächen, neue Angriffe, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
+| **0.7a Kampf, erster Test** | Drei Schadensarten, Kernschock, Farben · Tempo, Abbrechen, Waffe weg/bereit, Rennen · Schwert und Klingen neu · Rammbock mit aufgeladenen Angriffen, schmalen Treffern, Overclock-Angriffen · **Prüfstand** zuhause: Übungsgegner, der ständig auflädt | Kann man mit dem Schwert gut unterbrechen? Fehlt den Klingen etwas? |
+| **0.7b Kampf, Rest** | Werte aus dem Test · Klingenaxt · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
 | **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
 | **0.9 Fortschritt** | Waffenstufen mit Teilen und Bauarten · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
 | **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton · Rüstungen | Kommen Fremde ohne Erklärung klar? |
