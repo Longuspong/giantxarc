@@ -614,7 +614,7 @@ func _camera_goal(delta: float) -> Vector3:
 			# umso mehr, je weiter unten der Giant steht.
 			var down := Vector3(0, 0, 1).rotated(Vector3.UP, CAM_YAW)
 			var below := clampf(cam_offset.dot(down) / 4.0, 0.0, 1.0)
-			cam_offset += down * (1.4 + 2.2 * below)
+			cam_offset += down * (0.8 + 2.4 * below)
 	cam_boss = move_toward(cam_boss, 1.0 if fight else 0.0, delta * 1.1)
 	var ahead := player.facing * 2.2 if player.moving else Vector3.ZERO
 	return player.position + ahead.lerp(cam_offset, smoothstep(0.0, 1.0, cam_boss))

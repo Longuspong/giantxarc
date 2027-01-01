@@ -3,7 +3,7 @@
 Android, Querformat, Iso von oben. Giant-Jagd mit Robotern (ARCs). Setting ähnlich xARC, **eigene Story**.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = noch nicht bestätigt.
 
-Diese Datei beschreibt den **gebauten Stand 0.6**. Was als Nächstes kommt und was sich dabei ändert, steht in [plan.md](plan.md);
+Diese Datei beschreibt den **gebauten Stand 0.7.0**. Was als Nächstes kommt und was sich dabei ändert, steht in [plan.md](plan.md);
 bei Widersprüchen gilt plan.md.
 
 ## Story [FEST]
@@ -27,21 +27,30 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 | Basis | Steuerung, UI, Speichern, Spiel-Logs, Ton |
 
 ## Kampf
-- **Brechen und Abtrennen** sind zwei Spezialisierungen [FEST]. Jede Waffe kann beides:
-  Die harte Waffe bricht gut (Panzer, Hörner) und trennt schlechter ab; die schnelle umgekehrt.
-  Teile sind gegen die falsche Waffe deutlich zäher [FEST]; ein passendes Modul gleicht einen Teil davon aus.
-- **Offene Stellen** [FEST]: Wo ein Teil gebrochen oder abgetrennt ist, machen Treffer 50 % mehr Schaden.
+- **Drei Schadensarten** [FEST]: *Schnitt und Bruch öffnen, Kern tötet.*
+
+  | Trefferort | Schnitt | Bruch | Kern |
+  |---|---|---|---|
+  | Heiles Teil, Anteil aufs Leben | 50 % | 50 % | 50 % |
+  | Rumpf | 60 % | 60 % | 100 % |
+  | Offene Stelle | 100 % | 100 % | 200 % |
+
+  Am Teil selbst: passende Art 100 %, falsche 25 %, Kern 10 %. Jedes verlorene Teil kostet 5 % des Giant-Lebens (**Kernschock**).
+- **Unterbrechen** [FEST]: nur bei aufgeladenen Angriffen (etwas leuchtet 1,3 s türkis). Schwerer Schwerthieb oder Impuls
+  des Hammers: Giant fällt 6 s um. Für Kernschaden zählt die leuchtende Stelle solange als offen.
+- **Rote Flächen** [FEST]: nur bei Flächenangriffen, die ersten 3 Male bei einem neuen Angriff oder per Einstellung.
+  Sonst liest man die Haltung des Giants.
 - **Drei Waffenklassen** [FEST]:
-  - *Doppelklingen:* Griff im Griffloch, Klinge um die Faust. Sehr schnell, 20 % kritisch; schwer = Drehsprung rundum;
-    Überladen = 30 % schneller und +30 % kritisch für 8 s. Trennt stark, bricht schwach.
-  - *Trennschwert:* groß, schmal, gerade. Leichte Drehschläge tragen nach vorn, schwere Hiebe sind langsamer; beide teilen
-    sich eine Kombo, Wechsel füllt die Leiste doppelt. Druckwelle: viel Schaden, 30 s verwundbar (+20 %). Beides mittel.
-  - *Stanzhammer:* langsam, meister Schaden je Schlag, bricht stark.
+  - *Doppelklingen:* Kern, 20 % kritisch. Dash ist ein Schnitt-Angriff ohne Schutz; trifft er, ist ein zweiter frei.
+    Überladen = 30 % schneller und +30 % kritisch für 8 s. Kein schwerer Angriff.
+  - *Trennschwert:* leicht Schnitt, schwer Bruch, Wechsel verkettet sich. Rolle mit kurzem Schutz, danach Ausfallstoß oder
+    Rollhieb. Volle Wut: SPEED, RUPTURE oder ENERGY für 20 s.
+  - *Stanzhammer:* 75 % Bruch, 25 % Kern, langsam, meister Schaden je Schlag. Aufladen kostet Ausdauer. Impuls alle 18 s.
+- **Waffe ziehen und wegstecken** [FEST]: Rennen geht nur mit weggesteckter Waffe.
 - **Kritisch** = doppelter Schaden [FEST]. Nur Doppelklingen haben von Haus aus eine Chance; Module können sie geben.
-- **Impuls schafft ein Zeitfenster** [FEST]: 1,5 s gelähmt, 2,4 s nach einem unterbrochenen Angriff, 4,5 s nach einer
-  schweren Fähigkeit (Sturm, Strahl, Zickzack, Drahtfächer).
+- **Zielen:** Schläge drehen sich zum passenden Teil in Reichweite, der Stick gibt die Richtung vor; abschaltbar.
 - **Jeder Giant hat eine Eigenart** [FEST]:
-  - *Rammbock:* träge und zäh. Overclock unter 40 % Leben, 15 s lang, dann Überhitzung und 25 s Pause.
+  - *Rammbock:* träge und zäh. Beißt (im Overclock dreimal), schwenkt Schwanz und Strahl, stürmt, stampft, feuert Mörser. Overclock unter 40 % Leben, 15 s lang, dann Überhitzung und 25 s Pause.
     Einzelne Mörsereinschläge bleiben als Pylonen stehen, an denen er sich im Sturm selbst betäubt; sonst gibt es keine Pylonen.
   - *Drahtmarder:* umkreist, springt weg, wird mit jedem abgetrennten Teil langsamer. Der Schweif geht in zwei Stufen ab.
 - **Spielfigur:** Monarc in Weiß und Blau mit Visierband, geschwungenen Helmplatten, Antennen und Söldnerschal;
@@ -82,7 +91,8 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 |---|---|---|
 | 0.5 ✔ | Skelett: Giants, Aufträge, Rezepte als Daten; mehrere Giants gleichzeitig möglich | Spielt es sich wie 0.4? |
 | 0.6 ✔ | Zweiter Giant mit neuen Teilen, Rezepten, Kombinationen; drei Waffenklassen, Krit | Wechselt man je nach Giant die Waffe? |
-| ab 0.7 | siehe [plan.md](plan.md) | |
+| 0.7a ✔ | Kampf: Schadensarten, Unterbrechen, Waffe ziehen, neue Movesets, Prüfstand, Einstellungen | Ist das Tempo schwer genug, lohnt sich Unterbrechen? |
+| ab 0.7b | siehe [plan.md](plan.md) | |
 
 ## Auswertung Spiel-Log 0.6.0 (17 Giant-Kämpfe, kein Tod, 57–61 fps)
 - Waffen liegen nah beieinander. Hammer erlegt den Drahtmarder am schnellsten (35 s), holt aber nur 2–3 von 5 Teilen;
@@ -93,7 +103,7 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 - Aufträge dauern 41–193 s statt 10–15 min. „Heimkehren“ zuhause würfelt die Giants neu; das wird genutzt, um kurze Wege
   zu bekommen. Bleibt im MVP zum Testen, kommt danach raus [FEST].
 - Nest nur einmal besucht: Alpha-Teile für die letzten Waffenstufen geben ihm einen Grund.
-- Im Log fehlen noch: Pylon-Treffer, Ausweichen, schwere Angriffe, Kits.
+- Im Log fehlten Pylon-Treffer, Ausweichen, schwere Angriffe und Kits: seit 0.7.0 je Kampf enthalten.
 
 ## Testfragen aus Prototyp 2
 | Testfrage | Messung im Log |

@@ -134,6 +134,8 @@ func _suits(place: String, type: String) -> bool:
 func _score(place: String, type: String) -> float:
 	if _suits(place, type):
 		return -10.0
+	if type == "core":
+		return 0.0 if place == "body" else 1.5  # Kern prallt an heilen Teilen ab, lieber daran vorbei auf den Rumpf
 	if place == "body":
 		return 0.8  # Teile liegen außen, der Rumpf dahinter
 	return -1.0 if broken(place) else 0.0

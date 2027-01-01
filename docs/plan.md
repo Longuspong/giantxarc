@@ -1,6 +1,6 @@
 # Plan ab 0.7
 
-Stand: 01.01.2027, nach 0.6.0. **Noch nichts davon ist gebaut.** Dieser Plan gilt vor älteren Notizen in `design.md`.
+Stand: 01.01.2027. **Gebaut ist 0.7a (Version 0.7.0), alles andere noch nicht.** 0.7b beginnt erst nach Rückmeldung und Log zu 0.7.0. Dieser Plan gilt vor älteren Notizen in `design.md`.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
 
 ## 1. Was sich widersprochen hat und was jetzt gilt
@@ -344,6 +344,27 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
 
 ### 0.7a im Detail
+**Gebaut in 0.7.0.** Abweichungen und Entscheidungen beim Bauen:
+- Klingen: `A` ist reiner Kernschaden, nur der Dash schneidet. Ausfallstoß des Schwerts macht Kernschaden.
+- **Kern-Schläge suchen** offene Stellen, sonst den Rumpf; heile Teile treffen sie nur, wenn nichts anderes in Reichweite ist. Ohne das waren die
+  Klingen gegen den Rammbock langsamer als der Hammer (109–131 s gegen 98–101 s).
+- Giant-Leben erhöht: Rammbock 14.000, Alpha 19.500, Marder 11.500. Jagddauer des Test-Bots mit +3, je 3–4 Läufe (in 0.6 gegen den Rammbock 36–51 s;
+  der Nutzer brauchte dort etwa ein Viertel länger als der Bot):
+
+  | | Klingen | Schwert | Hammer |
+  |---|---|---|---|
+  | Rammbock | 83–93 s | 100–124 s | 98–101 s |
+  | Drahtmarder | 59–98 s | 96–109 s | 91–104 s |
+  | Treffer je Sekunde | 2,6 | 1,5 | 1,1 |
+  | erlittener Schaden (Rammbock) | 570 | 330 | 410 |
+
+  Die Klingen stecken am meisten ein; der Bot weicht mit ihnen aber nicht aus, sondern dasht nur zum Angriff. Hammer 1,1 Treffer/s liegt über dem Ziel
+  von 0,4 [offen, nach Rückmeldung zum Tempo].
+- `balance.gd` warnt: Klingen legen den Drahtmarder etwa 29 % schneller als Schwert und Hammer (Ziel 15 %). In 0.7b mit seinem Umbau angehen.
+- Flächen des Drahtmarders bleiben bis 0.7b immer sichtbar, weil ihm eigene Haltungen beim Ausholen noch fehlen.
+- Wegstecken mit gehaltenem `D`: Das Ausweichen kommt sofort, beim Weiterhalten nach 0,75 s das Wegstecken, danach rennt man.
+- Die große Druckwelle ist aus dem Code raus; für das spätere Schwert steckt sie im Commit `2ce0865`.
+
 Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:
 1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen, und auf dem Handy dreht sich jeder Schlag zur **Mitte** des
    Giants (`aim_direction` in `main.gd`). Klingen kämen so kaum an den Kern. Neu:

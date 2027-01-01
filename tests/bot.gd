@@ -645,14 +645,17 @@ func _part_kampf(w: World) -> void:
 	var b := _dummy()
 	b.position = w.rooms.field.center
 	b.rotation.y = 0.0
-	var life := func(from: Vector3, mix: Dictionary) -> int:
+	var life := func(from: Vector3, mix: Dictionary, reach := 3.0) -> int:
 		var before: float = b.hp
-		b.take_hit(b.position + from, -from.normalized(), _hit(100.0, mix))
+		b.take_hit(b.position + from, -from.normalized(), _hit(100.0, mix, {"reach": reach}))
 		return roundi(before - b.hp)
 	var front := Vector3(0, 0, 5)
 	var side := Vector3(0, 0, -4.5)   # von hinten ohne Schwanz liegt der Rumpf frei
 	b.parts.tail.offset = Vector3(0, 0, -40)
-	_check("Heiles Teil: alle 50 %", [life.call(front, Weapons.SLASH), life.call(front, Weapons.BREAK), life.call(front, Weapons.CORE)] == [50, 50, 50])
+	# Nur der Kopf ist in Reichweite, der Rumpf dahinter nicht.
+	var short: float = (b._gap(b._places().head, b.position + front, Vector3.ZERO, {"arc": 360}) + b._gap(b._places().body, b.position + front, Vector3.ZERO, {"arc": 360})) * 0.5
+	_check("Heiles Teil: alle 50 %", [life.call(front, Weapons.SLASH, short), life.call(front, Weapons.BREAK, short), life.call(front, Weapons.CORE, short)] == [50, 50, 50])
+	_check("Kern geht am heilen Teil vorbei auf den Rumpf", life.call(front, Weapons.CORE) == 100 and life.call(front, Weapons.SLASH) == 50)
 	_check("Rumpf: 60, 60, 100 %", [life.call(side, Weapons.SLASH), life.call(side, Weapons.BREAK), life.call(side, Weapons.CORE)] == [60, 60, 100])
 	var full: float = b.hp
 	b._break("head")

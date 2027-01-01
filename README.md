@@ -9,16 +9,18 @@ Söldner-Jagden auf wilde ARCs.
 | Bedienung | Wirkung |
 |---|---|
 | Linke Bildschirmhälfte ziehen | Laufen (der Stick entsteht unter dem Daumen) |
-| SCHLAG (halten = Kombo) | Leichter Angriff |
-| SCHWER | Schwerer Angriff; beim Hammer halten zum Aufladen. Bei voller Leiste: Überladen (Klingen) oder Druckwelle (Schwert) |
-| DASH | Ausweichen (unverwundbar) in Stickrichtung |
-| IMPULS | Rebond-Impuls: lähmt kurz; unterbricht er einen Angriff, länger, bei schweren Fähigkeiten am längsten |
+| SCHLAG (halten = Kombo) | Leichter Angriff; mit weggesteckter Waffe zieht er sie in derselben Bewegung |
+| SCHWER | Schwerer Angriff (Schwert), halten zum Aufladen (Hammer, kostet Ausdauer). Die Klingen haben keinen |
+| DASH / ROLLE | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei |
+| DASH / ROLLE halten | Waffe wegstecken, danach RENNEN |
+| Fähigkeit | Klingen: ÜBERLADEN. Schwert: HALTUNG, dann SPEED, RUPTURE oder ENERGY. Hammer: IMPULS |
+| WEG / ZIEHEN (klein, rechts oben) | Waffe wegstecken oder ziehen |
 | KIT | Reparatur-Kit |
-| Pause-Knopf oder Android-Zurück | Pause |
+| Pause-Knopf oder Android-Zurück | Pause, Einstellungen |
 
-Nah am Boss richten sich Angriffe automatisch auf ihn.
+Schläge drehen sich zum passenden Teil in Reichweite; der Stick gibt die Richtung vor. In den Einstellungen lässt sich das abschalten („Schläge in Blickrichtung“).
 
-Zum Testen am PC (`godot -- --touch` zeigt die Touch-Knöpfe): WASD, LMB/RMB (oder J/K), Leertaste, Q, E, Esc. Gamepad geht auch.
+Zum Testen am PC (`godot -- --touch` zeigt die Touch-Knöpfe): WASD, LMB/RMB (oder J/K), Leertaste, Q (Fähigkeit), R (Waffe weg/ziehen), E, Esc. Gamepad geht auch.
 
 ## APK bauen
 
@@ -30,20 +32,22 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.6
+## Stand 0.7.0 (Kampf, erster Test)
 
-Design und offene Punkte: [docs/design.md](docs/design.md).
+Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.md](docs/plan.md).
 
 - **Welt:** Zuhause und 6 Gebiete, verbunden durch begehbare Gänge ohne Ladeschnitt. Laternen im Gang leuchten in der Farbe des Ziels. Nur ein Kompass (blauer Zeiger = Zuhause, im Nest = Aufstieg). Zwei Giants wandern auf eigenen Routen: orange Spuren führen zum Rammbock, magentafarbene zum Drahtmarder.
 - **Aufmerksamkeit:** Gegner bemerken dich erst aus der Nähe oder wenn du sie triffst. Fliehst du aus dem Raum, geben sie auf.
 - **Zuhause:** Ankommen heilt und füllt die Kits auf.
 - **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
 - **Nest:** Loch im Boden an einem von vier Plätzen, 3 Höhlen, am Ende der Alpha. Nach dem Sieg erscheint ein Aufstieg; das Nest ist dann leer und später taucht woanders ein neues auf.
-- **Waffen:** Doppelklingen (schnell, 20 % kritisch = doppelter Schaden), Trennschwert (leichte und schwere Schläge mischbar, Druckwelle macht 30 s verwundbar), Stanzhammer (langsam, hart).
-- **Rammbock:** Einzelne Mörsereinschläge bleiben als Pylonen stehen. Stürmt er hinein, betäubt er sich. Sein Overclock endet nach 15 s mit einer Überhitzung.
-- **Drahtmarder:** flinker Gast ohne Nest, fast alles an ihm lässt sich abtrennen.
-- **Teile:** ◆ brechen (Hammer), ✂ abtrennen (Klingen), das Schwert kann beides mittelmäßig. Die falsche Waffe braucht gut fünfmal so lange; ihre Treffer erscheinen grau. Du bekommst genau das Teil. Die offene Stelle glüht, Treffer dort machen 50 % mehr Schaden.
-- **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch.
+- **Drei Schadensarten:** *Schnitt und Bruch öffnen, Kern tötet.* Schnitt (hellblau) trennt ✂-Teile ab, Bruch (gelb) bricht ◆-Teile, Kern (rot) wirkt auf offene Stellen doppelt. Jedes verlorene Teil kostet den Giant 5 % Leben (Kernschock).
+- **Unterbrechen:** Leuchtet etwas am Giant türkis, lädt er auf. Ein schwerer Schwerthieb oder der Impuls des Hammers wirft ihn dann für 6 s um. Für die Klingen zählt die leuchtende Stelle solange als offen.
+- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch, drei Haltungen), Stanzhammer (Bruch).
+- **Rammbock:** jeder Angriff hat eine eigene Haltung beim Ausholen; rote Flächen gibt es nur bei Flächenangriffen und solange ein Angriff neu ist. Strahl schwenkt von seiner rechten zur linken Seite. Stürmt er in einen stehen gebliebenen Pylon, betäubt er sich. Im Overclock beißt er dreimal und schwenkt zurück, danach überhitzt er.
+- **Drahtmarder:** flinker Gast ohne Nest, fast alles an ihm lässt sich abtrennen. Wird in 0.7b überarbeitet.
+- **Prüfstand (zuhause):** unzerstörbarer Übungsgegner mit allen drei Trefferorten. Lädt alle 5 s auf und zeigt Schaden je Art und das Ergebnis beim Unterbrechen.
+- **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch, Einstellungen.
 - **Spiel-Log:** Werkbank oder Pause → *Log kopieren*. Enthält nur Sitzungen ab der aktuellen Version.
 
 Am PC öffnet **F** die Werkbank.
@@ -57,7 +61,8 @@ Inhalte sind Daten:
 | `scripts/giants.gd` | Giants: Werte, Teile, Angriffe, Route, Beute, Alpha (Körper in `models.gd`) |
 | `scripts/orders.gd` | Aufträge als Etappen |
 | `scripts/items.gd` | Rezepte, Kombinationen und ihre Wirkung |
-| `scripts/weapons.gd` | Waffenklassen, Kombos, Krit, Druckwelle (`wave.gd`) |
+| `scripts/damage.gd` | Schadensarten, Trefferorte, Kernschock, Elemente (vorbereitet) |
+| `scripts/weapons.gd` | Waffenklassen, Kombos, Ausweichen, Haltungen (`wave.gd` = Energiewelle) |
 | `scripts/monarc.gd` | Aussehen und Posen der Spielfigur und ihrer Waffen |
 | `scripts/rooms.gd` | Karte, Nestplätze, heimischer ARC |
 
@@ -65,6 +70,8 @@ Inhalte sind Daten:
 godot --headless --import
 GODOT=godot tests/run.sh
 ```
+
+`tests/balance.gd` läuft dabei mit: Fehler, wenn eine Waffe eine andere in allem schlägt; Warnung, wenn die gerechnete Jagddauer weit neben dem Ziel liegt.
 
 Der Test-Bot ist unverwundbar: Er prüft, dass die Waffen die Jagd beenden können, nicht die Schwierigkeit.
 

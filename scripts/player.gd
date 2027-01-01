@@ -505,7 +505,7 @@ func damage(amount: float, from: Vector3, source := "") -> void:
 	hp -= amount
 	GameLog.add("schaden", {"von": source, "wert": amount})
 	game.count("erlitten", amount)
-	game.popup(position, "-%d" % amount, Kit.DANGER)
+	game.popup(position, "-%d" % amount, Kit.DANGER, 1)
 	game.shake(0.3)
 	game.vibrate(80)
 	charge_ring.visible = false
