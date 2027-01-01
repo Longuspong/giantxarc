@@ -143,6 +143,9 @@ Umsetzung [VORSCHLAG]: Es gibt nur zwei Sorten Teile.
 
 - Mit einer Fassung (*gehärtet*) gibt es nur feste Werte. Erst mit der zweiten (*veredelt*) wählt man: zwei Zellen oder Zelle mit WENN.
 - Wer selten unterbricht, verliert nichts: Zwei feste Zellen sind im Schnitt gleich stark, WENN lohnt sich für gute Spieler und passende Waffen.
+- **Lohnt es sich bei mir?** Nach jeder Jagd steht dort, wie oft der Auslöser kam und was er im Schnitt gebracht hat, z. B. „4× ausgelöst, im Schnitt +12 %“.
+  Zum Vergleich: In 0.6 gelang alle 31 s eine Unterbrechung, +35 % für 10 s wären damit im Schnitt +11 %. Mit dem neuen, schwereren
+  Unterbrechen wird es seltener; die Werte deshalb nach 0.7 neu festlegen.
 - Auslöser, die eine Waffe nicht kann, werden nicht angeboten (Klingen: unterbrechen).
 - Umbauen auf der Station **und im Basislager**, nicht mitten in der Jagd. Kostet etwas Credits, nichts geht verloren.
 - MVP: 6 Zellen und 4 Auslöser (Kombo beendet, perfekt ausgewichen, unterbrochen, Teil ab oder kaputt). Zellen mit Affinität kommen mit den Elementen.
