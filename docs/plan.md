@@ -1,0 +1,210 @@
+# Plan ab 0.7
+
+Stand: 01.01.2027, nach 0.6.0. **Noch nichts davon ist gebaut.** Dieser Plan gilt vor älteren Notizen in `design.md`.
+**[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
+
+## 1. Was sich widersprochen hat und was jetzt gilt
+
+| Thema | Früher | Jetzt |
+|---|---|---|
+| Fähigkeit des Schwerts | Druckwelle, 30 s verwundbar; dann 10 s | **Haltungen**. Die Druckwelle wird Fähigkeit eines späteren Spezialschwerts: 10 s verwundbar, danach aufgeladene Angriffe (bis es Elemente gibt: mehr Schaden) |
+| Impuls | eigene Taste für alle Waffen | **nur Hammer**, kostet eine Patrone, Schlag auf den Boden mit Ausholen. Die Taste wird zur **Fähigkeitstaste** jeder Waffe |
+| Schwere Taste der Klingen | erst Drehsprung, dann Dash | Der Schnitt-Dash **ersetzt das Ausweichen**; Klingen haben keine schwere Taste |
+| Tempo | „Gefühl der Waffen nicht anfassen“ | alle Waffen langsamer, dafür mehr Schaden je Treffer |
+| Lauftempo Hammer | „vor allem mit Hammer langsamer“ | bleibt wie heute; die anderen werden mit gezogener Waffe langsamer |
+| Giants nach „Heimkehren“ | Vorschlag: bleiben stehen | Neu-Würfeln **bleibt im MVP** zum Testen und fliegt danach raus |
+| Zuhause | Haus in der Welt | **Raumstation**; in der Welt steht ein Basislager |
+| Reihenfolge | 0.7 = Aufträge | erst Kampf, dann Region, dann Aufträge (die brauchen die neue Region) |
+
+## 2. Schaden
+
+Drei Arten [FEST]: **Schnitt** (SDmg) trennt ab, **Bruch** (BDmg) bricht Panzer, **Kern** (CDmg) tötet.
+Merksatz: *Schnitt und Bruch öffnen, Kern tötet.*
+
+Regeln [VORSCHLAG], Anteil am Schaden je Trefferort:
+
+| Trefferort | Schnitt: Leben / Teil | Bruch: Leben / Teil | Kern: Leben / Teil |
+|---|---|---|---|
+| Teil zum Abtrennen | 50 % / 100 % | 50 % / 25 % | 50 % / 10 % |
+| Teil zum Brechen | 50 % / 25 % | 50 % / 100 % | 50 % / 10 % |
+| Rumpf | 60 % | 60 % | 80 % |
+| **Offene Stelle** | 100 % | 100 % | **175 %** |
+
+Dazu der **Kernschock**: Geht ein Teil ab oder kaputt, verliert der Giant sofort 7 % seines Lebens.
+
+Grobe Rechnung dazu (gleicher Rohschaden je Sekunde, ohne Ausweichen, Jagddauer gegen den Rammbock):
+
+| Regel | Hammer | Klingenaxt | Doppelklingen | Schwert |
+|---|---|---|---|---|
+| Nur Kern tötet richtig | 147 s | 145 s | 102 s | 164 s |
+| Vorschlag ohne Kernschock | 112 s | 104 s | 102 s | 134 s |
+| **Vorschlag mit Kernschock** | **94 s** | **98 s** | **97 s** | **116 s** |
+
+Ohne den Kernschock wären Hammer und Axt alleine benachteiligt. Mit ihm erlegen alle Spezialisten gleich schnell, holen aber
+verschiedene Teile. Das Schwert liegt ohne Haltungen etwas zurück; die Haltungen gleichen das aus.
+Schadenszahlen bekommen je Art eine Farbe. Fernkampf später: Munition bestimmt die Art, Waffe das Muster [FEST].
+
+## 3. Waffen
+
+| Waffe | Haupt / Neben | Treffer je s heute → Ziel | Ausweichen | Unterbrechen |
+|---|---|---|---|---|
+| Doppelklingen | Kern / Schnitt, Bruch sehr schwach | 3,9 → 2,4 | Schnitt-Dash | gar nicht, nur per Gadget |
+| Schwert | alles, je nach Schlag | 1,5 → 1,0 | Rolle | dritter schwerer Hieb |
+| Klingenaxt (neu) | Schnitt / Kern beim Konter | 0,7 | kleiner Seitsprung | perfekter Konter |
+| Stanzhammer | Bruch / etwas Kern | 0,5 → 0,4 | hoher Sprung | Impuls-Slam |
+
+Abbrechen [FEST]: Klingen und leichte Schwertschläge lassen sich per Ausweichen abbrechen. Schwere Hiebe, Axt und Hammer erst,
+wenn der Schlag durch ist. Ziel-Jagddauer: 2–3 Minuten statt 30–90 Sekunden [VORSCHLAG].
+
+Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (ersetzt Impuls) · Gadget · Kit.
+
+### Doppelklingen: viel Körper, immer in Bewegung
+- `A A A A`: drei Schnitte aus der Hüfte, dann Scherenschnitt mit beiden Klingen.
+- `D`: Dash durch den Gegner mit waagerechter Drehung, unverwundbar. Trifft er, ist ein zweites `D` kurz danach ohne Stamina [FEST].
+- `D A`: aus dem Dash direkt in den Scherenschnitt [VORSCHLAG].
+- `F`: Überladen (8 s schneller, mehr Krits). Leiste füllt sich je Treffer und **bleibt** [FEST].
+
+### Schwert: der Allrounder
+- `A A A`: kleine Säbelschwünge, dann Stich → Schnitt. `S S S`: Hiebe mit Körpereinsatz → Bruch, der dritte unterbricht.
+- `A A S`: schneller Aufwärtshieb. `S A`: Rückhandschnitt, hält die Kombo am Laufen [VORSCHLAG].
+- `D` ist eine Rolle mit iframes. Direkt danach `A` = Ausfallstoß, `S` = Rollhieb von oben [`A` FEST, `S` VORSCHLAG].
+- **Wutleiste** [FEST]: füllt sich durch Treffer, Kombos zählen mehr. Voll bleibt sie, solange man kämpft.
+  Nach 4 s ohne Treffer sinkt sie langsam (leer nach etwa 20 s) [VORSCHLAG].
+- **Haltungen** bei voller Leiste [FEST], Dauer 20 s [VORSCHLAG]:
+  - `F A` **Speed Stance:** leichte Angriffe 30 % schneller, +30 % Schnitt.
+  - `F S` **Rupture Stance:** schwere Angriffe werfen eine kleine Energiewelle, +30 % Bruch, +30 % Wucht.
+  - `F F` **Energy Stance:** alle Treffer machen zur Hälfte Kernschaden.
+- Nicht mehr jeder Schlag ist eine Drehung [FEST].
+
+### Klingenaxt: kontern und drehen
+- `A A A A`: weite Drehschläge, jeder so schwer wie anderswo ein schwerer. Der erste und vierte lassen sich aufladen [FEST].
+- `S` halten: **Block**. Jeder gefangene Treffer kostet Stamina; ist sie leer, taumelt man. Loslassen = Rundumschlag [FEST].
+- `S` genau im Moment des Treffers loslassen: **Konter**. Kein Schaden, viel Kernschaden, unterbricht [VORSCHLAG: Kern statt Bruch,
+  weil der Konter so gegen wütende Giants mit offenen Stellen am stärksten ist].
+- `F` **Vergeltung** [VORSCHLAG]: geblockte Treffer füllen die Leiste; 2 s lang drehend vorwärts schneiden.
+
+### Stanzhammer: lange ausholen, dann wummert es
+- `A A A`: echte Hammerschläge; trifft der dritte, gibt es eine Patrone (höchstens 3).
+- `S` halten: drei Ladestufen, kostet Stamina [FEST]. Ist sie leer, hält er die Stufe [VORSCHLAG].
+- `D`: Sprung, ohne Richtung nach oben, sonst in Stickrichtung, deutlich höher als heute [FEST].
+- `F` **zündet immer eine Patrone** [VORSCHLAG, fasst alle Ideen in einer Taste zusammen]: am Boden Impuls-Slam, in der Luft
+  Sturz-Slam, beim Aufladen ein Schlag über die höchste Stufe hinaus.
+- Neuer Name für „Druckpatrone“: **Treibsatz** [VORSCHLAG]. Andere: Donnerladung, Wuchtladung, Schlagbolzen.
+
+### Aussehen der Klingenaxt
+Vorlage (Bild vom Nutzer): langer Stiel, zwei schmale, geschwungene Klingen links und rechts, die von der Spitze bis kurz über den Griff
+reichen und frei vom Stiel abstehen; dazwischen oben ein Dorn, unten ein kantiges Gegengewicht. Fast eine Stabwaffe.
+In unsere Welt übersetzt: dunkler Verbundstiel, weiße Klingenplatten mit blauem Feld und türkis leuchtender Schneide, Klammern statt Lederband.
+
+### Waffen aufwerten
+Teile statt Schrott [FEST]. Vorschlag: **3 große Stufen** statt 5 Klicks, jede ist eine Jagd mit klarem Ziel.
+1. Zwei passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt).
+2. **Bauart wählen:** *Rammbock* (gelbe Platten, mehr Wucht und Bruch) oder *Marder* (magentafarbene Schneide, mehr Schnitt und Krit).
+   Man sieht sie an der Waffe. Umbauen gibt alles zurück, also keine Falle.
+3. Alpha-Teil aus dem Nest.
+
+Stufe 3 ist so stark wie heute +5. Alte Spielstände werden umgerechnet.
+
+## 4. Bewegung: Waffe weg oder bereit [FEST]
+- **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
+- **Waffe bereit:** langsamer (Klingen 7,2 → 6,4, Schwert 6,6 → 6,0, Axt 5,8, Hammer bleibt 5,8 m/s).
+- `D` halten steckt die Waffe weg und rennt, so braucht es keine weitere Taste [VORSCHLAG].
+- Klettern an festen Kanten mit zwei Höhen je Raum, kein freies Klettern überall [VORSCHLAG].
+- Später bestimmt auch das Gewicht der Rüstung das Tempo.
+
+## 5. Giants
+
+**Lesbar statt rot** [FEST]: Trefferflächen passen zum Körperteil. Nahangriffe verraten sich durch Ausholen, rote Flächen gibt es nur
+noch bei Flächenangriffen. Vorschlag: Die ersten drei Male zeigt jeder neue Angriff noch seine Fläche, danach nicht mehr.
+Unterbrechbare Angriffe glühen beim Ausholen türkis [VORSCHLAG].
+
+| Rammbock | Änderung | Unterbrechbar |
+|---|---|---|
+| Biss | schmal vor dem Maul (heute 100° und 5,2 m weit); im Overclock drei hintereinander | nein |
+| Sturm, Stampfer | mehr Schaden (+30 %) | ja |
+| Laser | schwenkt im Viertelkreis von rechts nach links, im Overclock auch zurück | ja |
+| Mörser | bleibt, mit Pylonen | ja |
+
+| Drahtmarder | Änderung | Unterbrechbar |
+|---|---|---|
+| Kralle | schmaler, je Seite | nein |
+| Hechtsprung | duckt sich sichtbar; bis zu vier Sprünge am Stück als Stamina-Prüfung | nein |
+| Zickzack | bleibt | nur beim ersten Ausholen |
+| Ölsalve statt Drahtfächer | rechts, links, Mitte nacheinander; Pfützen bremsen | ja |
+| Klingenkette (nur wütend) | zieht dich heran; weg, sobald die Schwanzspitze ab ist | ja |
+
+**Wut** [FEST] hat jeder Giant, jeder auf seine Art: Beim Rammbock ist es der Overclock (viel schneller), der Marder greift dichter
+hintereinander an. Sie endet nach etwa 20 s mit kurzer Erschöpfung. Man kann zurückschlagen, unterbrechen oder abwarten.
+
+## 6. Gadgets [FEST, Werte VORSCHLAG]
+- **Drahtfalle** (Marder): viel Schnittschaden, wenn ein Giant hineinläuft. Stoppt auch Stürme, damit Klingen schon im MVP etwas
+  zum Unterbrechen haben [VORSCHLAG].
+- **Panzergranate** (Rammbock): Bruchschaden in der Fläche; 5 s lang werden 50 % des Schadens am Giant zu Bruchschaden.
+- Ein Platz für das Kit, einer für ein Gadget. Ein eigenes Unterbrecher-Gadget folgt später.
+
+## 7. Region Schrottplatz
+Faustregel [FEST]: 3–4 Optiken mit je 2–4 Räumen, verschieden groß und geformt, mindestens so groß wie heute (40–52 m).
+
+| Optik | Räume [VORSCHLAG] |
+|---|---|
+| **Absturzstelle** | *Frachterring:* Kreis von 90 m um das Wrack, Mitte gesperrt · *Landebahn:* 110 × 35 m, Schleifspur und Lichter · *Triebwerksfeld:* klein, viel Deckung |
+| **Schrottberge** (Rammbock) | *Große Halde:* 80 m, Berge am Rand · *Pressenhof:* L-Form, Kräne und Pressen · *Kabelschlucht:* schmal, zwei Höhen, Klettern |
+| **Rostwald** (Marder) | *Lichtung:* echte Nadelbäume zwischen Robotik-Pflanzen · *Wurzelhang:* zwei Höhen · *Kristallgrotte:* leuchtende Kristalle |
+| **Kühlwerk** (später) | Röhrenwerk und Kühlbecken von heute zusammengelegt |
+
+- Basislager am Rand der Großen Halde; dort starten alle Einsätze. Nester liegen in Landebahn, Kabelschlucht und Kristallgrotte.
+- **Ressourcen:** Kristalle (Spitzhacke oder Bruchwaffe), Fasern (Pflanzen, Schnittwaffe geht auch), Legierung (Wracks, Kleinvieh).
+  Nur drei Sorten und immer am Weg: kein Grind [VORSCHLAG]. Kristalle → Gadgets, Fasern → Kits, Legierung → Waffen und Station.
+- **Kleinvieh:** Schrottlinge wie heute, dazu **Schrotthunde** mit großem Kopf, die beißen [FEST].
+
+## 8. Optik
+Ziel [FEST]: echtes 3D, das wie gezeichnetes 2D aussieht, mit mehr Detail; Welt zum Gernhaben.
+- Licht in drei Stufen mit Kantenlicht, weiche Schatten in Ecken, Farbverläufe statt Einfarbflächen, feinere Linien innen als außen.
+- Giants mit Schichten: Panzerplatten, Kabel, Kolben, Abnutzung, Leuchtteile, die beim Ausholen angehen.
+- Boden mit gemalter Struktur, Gras und Kabel im Wind, Staub, Funken, Wolkenschatten, kleine harmlose Tiere.
+- Heute höchstens 26.700 Dreiecke je Raum bei stabilen 60 fps; Ziel etwa das Dreifache, auf dem Handy messen.
+- **Zuerst eine Stilprobe:** Rammbock und ein Raum als Bild. Erst nach dem Ja kommt der Rest dran [VORSCHLAG].
+
+## 9. Geschichte und Station
+- Giants kämpften für ihre Fraktionen gegeneinander und ließen uns in Ruhe. Plötzlich greifen sie auch uns an [FEST].
+- Passt zur alten Fassung: Alle halten es für freien Willen; in Wahrheit steckt der **Strippenzieher** dahinter [VORSCHLAG].
+- Nach dem Tutorial gründen wir die Raumstation als Außenposten, mit zwei Leuten: Aufträge und Schmiede [FEST].
+- Mit dem Schiff wählt man Welt und Region. Je stabiler es ist, desto weiter kommt man [FEST].
+- Beim ersten Besuch errichtet man das Basislager. Start per Auftrag oder freie Erkundung, später Boss-Rush [FEST].
+
+### Tutorial: drei Vorschläge
+1. **„Der Tag, an dem sie sich umdrehten“** (Empfehlung). Du begleitest einen Frachter zum Schrottplatz. Rammbock und Drahtmarder kämpfen
+   wie immer gegeneinander, du läufst und kletterst dazwischen durch und bist ihnen egal. Dann ein Ton, beide erstarren und drehen sich zu dir.
+   Ausweichen, kontern, ein Teil abschlagen. Der Frachter stürzt ab und wird zur **Absturzstelle**, die man später bejagt.
+   Zwei Überlebende fliegen mit dir zur verlassenen Station: die spätere Auftragsstelle und die Schmiede.
+2. **„Letzte Schicht“.** Du arbeitest auf dem Schrottplatz, der Rammbock ist seit Jahren der friedliche Nachbar. Heute nicht.
+   Persönlicher, kleiner, günstiger zu bauen.
+3. **„Prüfstand“.** Übungsraum auf der Station, der zum Ernstfall wird. Am günstigsten, erzählt aber am wenigsten.
+
+## 10. Reihenfolge
+Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fassung, auch wenn das Limit mittendrin endet.
+
+| Version | Inhalt | Testfrage |
+|---|---|---|
+| **0.7 Kampf** | 1. Drei Schadensarten, Kernschock, Farben · 2. Tempo, Abbrechen, Waffe weg/bereit, Rennen · 3. Klingen, Schwert, Hammer neu · 4. Klingenaxt · 5. Trefferflächen, neue Angriffe, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
+| **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
+| **0.9 Fortschritt** | Waffenstufen mit Teilen und Bauarten · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
+| **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton · Rüstungen | Kommen Fremde ohne Erklärung klar? |
+
+Nach dem MVP: Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
+
+## 11. Auswertung zweites Log 0.6.0 (37 Minuten, 21 Siege, 1 Tod)
+- Trefferraten bestätigen „zu schnell“: Klingen 3,9 je Sekunde, Schwert 1,5, Hammer 0,5. Jagden dauern 30–92 s.
+- **Hinterhalt ist zu stark:** Schwert mit dieser Kombination hatte bis zu 29 Krits bei 31 Treffern und nahm in 3 von 5 Jagden keinen
+  Schaden. Ausweichen, schlagen, ausweichen schlägt alles andere. Mit der Rolle würde das noch stärker: höchstens alle 5 s ein Krit.
+- **Alle vier versteckten Kombinationen gefunden**, aber durch Probieren an der Werkbank statt auf der Jagd. Vorschlag: Eine Kombination
+  zeigt sich erst, wenn sie im Kampf zum ersten Mal wirkt. Dazu neue, weil diese nun bekannt sind.
+- Neu gewürfelt wurde bis zu siebenmal hintereinander (bleibt im MVP).
+- Im Log ergänzen: Ausweichen, schwere Angriffe, Kits, Pylonen, Schaden je Art, Haltung, Konter.
+
+## 12. Hinweise für die Umsetzung
+- `weapons.gd`: je Angriff `type` (slash/break/core oder Mischung) statt `AFFINITY` in `items.gd`; `cancel` je Angriff.
+- `touch.gd`: Impuls-Taste wird Fähigkeitstaste, Beschriftung je Waffe und Zustand; schwere Taste bei Klingen ausblenden.
+- `wave.gd` für Rupture Stance (klein) und das spätere Druckwellen-Schwert weiterverwenden.
+- `boss.gd`: Rammbock-Overclock zu allgemeiner Wut verallgemeinern; Angriffe bekommen `interrupt` und `telegraph`.
+- Module „Sägekante“, „Rammkopf“, „Kondensator“ und „Splitterspule“ an neue Schadensarten und den Impuls-Slam anpassen.

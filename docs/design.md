@@ -3,6 +3,9 @@
 Android, Querformat, Iso von oben. Giant-Jagd mit Robotern (ARCs). Setting ähnlich xARC, **eigene Story**.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = noch nicht bestätigt.
 
+Diese Datei beschreibt den **gebauten Stand 0.6**. Was als Nächstes kommt und was sich dabei ändert, steht in [plan.md](plan.md);
+bei Widersprüchen gilt plan.md.
+
 ## Story [FEST]
 Wilde ARCs haben ihren freien Willen genutzt, um in die Lebensräume anderer einzudringen. Ein Wettrüsten hat begonnen;
 wilde, kontrollierte und menschliche Fraktionen leiden unter dem entstehenden Krieg.
@@ -79,30 +82,16 @@ Jede Stufe endet mit einer spielbaren APK und einem Spiel-Log.
 |---|---|---|
 | 0.5 ✔ | Skelett: Giants, Aufträge, Rezepte als Daten; mehrere Giants gleichzeitig möglich | Spielt es sich wie 0.4? |
 | 0.6 ✔ | Zweiter Giant mit neuen Teilen, Rezepten, Kombinationen; drei Waffenklassen, Krit | Wechselt man je nach Giant die Waffe? |
-| 0.7 | Drei Aufträge mit Etappen | 10–15 Minuten, ohne sich zu ziehen? |
-| 0.8 | Rüstungen, Gadgets, Consumables, Ausbau des Zuhauses | Bereitet man sich gezielt vor? |
-| 0.9 | Ton, Story-Hinweis, Einstieg | Kommen 3–5 Fremde ohne Erklärung klar? |
+| ab 0.7 | siehe [plan.md](plan.md) | |
 
-## Vorgemerkt für die nächste Umsetzung (noch nicht gebaut)
-- **Doppelklingen, schwer** [FEST]: kein Drehsprung mehr, sondern ein schneidender Dash durch Gegner hindurch, ähnlich Renektons E.
-  Trifft er, darf man kurz danach ein zweites Mal [VORSCHLAG].
-- **Ausweichen je Waffe verschieden** [FEST]:
-  - *Doppelklingen:* Dash wie bisher.
-  - *Trennschwert:* Rolle mit iframes. Schlag direkt nach der Rolle = eigener Spezialschlag.
-  - *Stanzhammer:* Sprung, ohne Richtung nach oben, sonst in Stickrichtung. Mit einer Patrone kann er aus der Luft
-    herabstürzen und einen Slam machen; das verbraucht die Patrone [VORSCHLAG].
-- **Aufladen des Hammers kostet Stamina** [FEST]. Ist sie leer, hält er die erreichte Stufe [VORSCHLAG].
-- **Waffen aufwerten mit Giant-Teilen statt nur Schrott** [FEST]. Je Waffe passende Teile: Klingen abgetrennte, Hammer gebrochene,
-  Schwert gemischt; die letzten Stufen brauchen Alpha-Teile. Erreichte Stufen bleiben erhalten [VORSCHLAG].
-
-### Auswertung Spiel-Log 0.6.0 (17 Giant-Kämpfe, kein Tod, 57–61 fps)
+## Auswertung Spiel-Log 0.6.0 (17 Giant-Kämpfe, kein Tod, 57–61 fps)
 - Waffen liegen nah beieinander. Hammer erlegt den Drahtmarder am schnellsten (35 s), holt aber nur 2–3 von 5 Teilen;
   Klingen und Schwert holen 4–5. Druckwelle kommt etwa alle 30 s: so lassen.
 - Impuls: 19 von 21 haben einen Angriff unterbrochen, 11 davon eine schwere Fähigkeit: so lassen.
 - Rammbock ist harmloser geworden (im Schnitt 24 Schaden je Kampf, in 0.5.1 rund 60). Etwas mehr Druck [VORSCHLAG].
 - Schrott-Upgrades werden gesammelt und auf einmal gekauft (+0 auf +4 in 2 s); alle drei Waffen nach 27 min auf +5.
 - Aufträge dauern 41–193 s statt 10–15 min. „Heimkehren“ zuhause würfelt die Giants neu; das wird genutzt, um kurze Wege
-  zu bekommen. Vorschlag: Positionen bleiben, bis ein Auftrag erfüllt oder ein Giant erlegt ist [VORSCHLAG].
+  zu bekommen. Bleibt im MVP zum Testen, kommt danach raus [FEST].
 - Nest nur einmal besucht: Alpha-Teile für die letzten Waffenstufen geben ihm einen Grund.
 - Im Log fehlen noch: Pylon-Treffer, Ausweichen, schwere Angriffe, Kits.
 
