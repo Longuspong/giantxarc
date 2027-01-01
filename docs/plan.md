@@ -112,13 +112,27 @@ Vorlage (Bild vom Nutzer): langer Stiel, zwei schmale, geschwungene Klingen link
 reichen und frei vom Stiel abstehen; dazwischen oben ein Dorn, unten ein kantiges Gegengewicht. Fast eine Stabwaffe.
 In unsere Welt übersetzt: dunkler Verbundstiel, weiße Klingenplatten mit blauem Feld und türkis leuchtender Schneide, Klammern statt Lederband.
 
-### Waffen aufwerten
-Teile statt Schrott [FEST]. **3 große Stufen** statt 5 Klicks, jede eine Jagd mit klarem Ziel [VORSCHLAG]. Im MVP eine Waffe je Typ [FEST].
-1. *roh:* die Startwaffe.
-2. *gehärtet:* passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt). Öffnet die **erste Fassung** (nur Energiezellen).
-3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet die **zweite Fassung** (zweite Zelle oder ein WENN).
+### Waffen und Rüstungen aufwerten
+Mit dem Fortschritt steigt auch die Stärke der Ausrüstung [FEST]. Jedes Rezept hat drei Zutaten [FEST]:
 
-*veredelt* ist so stark wie heute +5. Alte Spielstände werden umgerechnet, alte Module zu Material.
+| Zutat | Woher | Wofür sie steht |
+|---|---|---|
+| **Giant-Teil** | gezielt gebrochen oder abgetrennt | welches Stück man baut |
+| **Regionales Material** | auf dem Weg gesammelt, auf dem Schrottplatz Legierung | wo man war |
+| **Systemkern** | vom erlegten Giant, je Element | wie schwer der Gegner war |
+
+| Stufe | Systemkern [FEST] | Quelle | Stärke [VORSCHLAG] | Schaltkreis |
+|---|---|---|---|---|
+| *roh* | – | Startwaffe | 100 % | – |
+| *gehärtet* | einfacher Titan-Systemkern | normaler Giant | 120 % | **erste Fassung** (nur Energiezellen) |
+| *veredelt* | Alpha-Titan-Systemkern | Alphas in Nestern | 140 % (heute +5) | **zweite Fassung** (zweite Zelle oder ein WENN) |
+| *elite* (nach dem MVP) | Elite-Titan-Systemkern | Elite-Einsätze, man kommt schon ausgerüstet | 160 % | – |
+
+- Jeder erlegte Giant gibt **sicher einen** Systemkern seiner Art, kein Glück nötig [VORSCHLAG].
+- So hat jede Waffe auch beim Farmen ihre Rolle: Klingen erlegen schnell und holen Systemkerne, Hammer und Axt holen Teile.
+- Die Stärke kommt vom Schwierigkeitsgrad, nicht von der Region. Regionen bringen andere Elemente, Waffen und Sets.
+- Im MVP eine Waffe je Typ [FEST]. Alte Spielstände werden umgerechnet, alte Module zu Material.
+- Alte Beute „Marder-Kern“ und „Alpha-Kern“ geht in den Systemkernen auf, damit es nicht drei Sorten „Kern“ gibt.
 
 ### Welcher Grind gut ist [FEST]
 - **Ja:** gezielt jagen, um verschiedene Waffen und Sets zu sammeln, auch viele Schwerter. Davon lebt der Wiederspielwert.
@@ -177,7 +191,7 @@ Wucht je Sekunde, Reichweite, Beweglichkeit, Schutz, Leiste.
    nichts, dort braucht dieselbe Zelle einen anderen Nachteil oder passt nicht hinein.
 
 Dieselben Regeln gelten für Rüstungssets, Energiezellen und Auslöser.
-- **Neue Region = neue Möglichkeiten, nicht höhere Zahlen.** Neue Stufen gelten für alle Waffen, alte lassen sich mitziehen.
+- **Stärke kommt von der Stufe (Systemkern), nicht von der Region.** Verglichen wird immer bei gleicher Stufe; neue Stufen gelten für alle Waffen.
 - Waffen desselben Typs teilen Kombos und Rolle, unterscheiden sich aber in **Fähigkeit und einer passiven Eigenheit**.
   Beispiel: Standardschwert mit Haltungen, späteres Schwert mit Druckwelle. Beides Allrounder, anderer Spielstil.
 
@@ -196,10 +210,9 @@ Dieselben Regeln gelten für Rüstungssets, Energiezellen und Auslöser.
 - **Chaos-Giants** brauchen so keine Sonderregel [VORSCHLAG]: Klingen wählt man nach dem Element des Kerns, Hammer und Axt nach dem der Rüstung.
 - Anzeige: Farbe = Schadensart, kleines Symbol = Element. Keine zwölf einzelnen Schadensnamen.
 
-**Kein „Normal“** [FEST]: Waffen und Giants von heute sind vom Typ **Arcstahl** [Name VORSCHLAG; andere: Titan, Schwarzstahl, Sternstahl,
-Wolframstahl]. „Legierung“ ist schon eine Ressource. Der Typ kann selbst etwas [VORSCHLAG]:
-- *Arcstahl-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
-- *Arcstahl-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
+**Kein „Normal“** [FEST]: Waffen und Giants von heute sind vom Element **Titan** [FEST]. Der Typ kann selbst etwas [VORSCHLAG]:
+- *Titan-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
+- *Titan-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
 
 Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Waffe** = Element und Eigenheit, **Schaltkreis** = Spielstil, **Rüstungsset** = Überleben und Bewegung.
 
@@ -305,6 +318,23 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 
 Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
 
+### 0.7a im Detail
+Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:
+1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen. Klingen kämen so kaum an den Kern. Neu entscheidet die
+   Schadensart, was in Reichweite Vorrang hat: Kern → offene Stelle, Schnitt → Teil zum Abtrennen, Bruch → Teil zum Brechen.
+   Der Stick bestimmt weiter die Richtung; so zielt man über seine Position.
+2. **Waffe weg:** Ausweichen ist dann bei allen Waffen ein einfacher Dash ohne iframes, sonst steckt man zum Ausweichen die Waffe weg.
+   Rennen kostet im Kampf Stamina, sonst nicht.
+3. **Haltung wählen:** Nach `F` sind 2 s Zeit, die Tasten zeigen solange die Haltungen an. Man kann dabei laufen.
+4. **Hammer** bleibt wie in 0.6; sein Impuls liegt auf der Fähigkeitstaste. Aufladen kostet schon Stamina.
+5. **Drahtmarder** behält seine Angriffe; Zickzack und Drahtfächer laden sichtbar auf und sind unterbrechbar.
+6. **Aufwerten** bleibt bis 0.9 bei Schrott, damit Testen schnell geht. Der Spielstand bleibt.
+7. **Prüfstand:** unzerstörbarer Übungsgegner mit einem Teil zum Brechen, einem zum Abtrennen und einer offenen Stelle. Lädt alle 5 s auf und
+   zeigt Schaden je Art und ob eine Unterbrechung zu früh, zu spät oder richtig war.
+
+Fragen an den Nutzer nach 0.7a: Ist das Tempo schwer genug? Unterbrechen mit dem Schwert: zu leicht, zu schwer, lohnend? Sind Klingen ohne
+iframes zu verwundbar? Fehlt ihnen eine Taste? Werden die Haltungen benutzt, und welche?
+
 ## 11. Auswertung zweites Log 0.6.0 (37 Minuten, 21 Siege, 1 Tod)
 - Trefferraten bestätigen „zu schnell“: Klingen 3,9 je Sekunde, Schwert 1,5, Hammer 0,5. Jagden dauern 30–92 s.
 - **Hinterhalt ist zu stark:** Schwert mit dieser Kombination hatte bis zu 29 Krits bei 31 Treffern und nahm in 3 von 5 Jagden keinen
@@ -315,7 +345,7 @@ Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt,
 - Im Log ergänzen: Ausweichen, schwere Angriffe, Kits, Pylonen, Schaden je Art, Haltung, Konter.
 
 ## 12. Hinweise für die Umsetzung
-- Schon in 0.7a: Waffen und Giant-Teile bekommen ein Feld `element` (vorerst überall `arcstahl`), der Kern ein eigenes. Schaden läuft durch eine
+- Schon in 0.7a: Waffen und Giant-Teile bekommen ein Feld `element` (vorerst überall `titan`), der Kern ein eigenes. Schaden läuft durch eine
   einzige Funktion (Art, Ort, Element), damit Elemente später nur Daten sind.
 - `weapons.gd`: je Angriff `type` (slash/break/core oder Mischung) statt `AFFINITY` in `items.gd`; `cancel` je Angriff.
 - `touch.gd`: Impuls-Taste wird Fähigkeitstaste, Beschriftung je Waffe und Zustand; schwere Taste bei Klingen ausblenden.
