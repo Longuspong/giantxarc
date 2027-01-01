@@ -106,9 +106,15 @@ In unsere Welt übersetzt: dunkler Verbundstiel, weiße Klingenplatten mit blaue
 Teile statt Schrott [FEST]. **3 große Stufen** statt 5 Klicks, jede eine Jagd mit klarem Ziel [VORSCHLAG]. Im MVP eine Waffe je Typ [FEST].
 1. *roh:* die Startwaffe.
 2. *gehärtet:* passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt). Öffnet den **Schaltkreis**.
-3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet später den Platz für die Elementzelle.
+3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet den Platz für eine **Energiezelle**.
 
 *veredelt* ist so stark wie heute +5. Alte Spielstände werden umgerechnet, alte Module zu Material.
+
+### Welcher Grind gut ist [FEST]
+- **Ja:** gezielt jagen, um verschiedene Waffen und Sets zu sammeln, auch viele Schwerter. Davon lebt der Wiederspielwert.
+- **Nein:** 100 Stück von etwas sammeln, nur für die nächste Stufe, oder endlos auf Zufall hoffen.
+- Geregelt wird über kleine Stückzahlen: höchstens 4–6 gleiche Teile je Rezept, eine Waffe in etwa 2–4 Jagden [VORSCHLAG].
+- Jeder neue Giant bringt ein Element, ein Rüstungsset und Waffen dazu [VORSCHLAG].
 
 ### Schaltkreis: ersetzt Module und Kombinationen
 Das heutige System ist zu beliebig und fliegt raus [FEST]. Gewünscht: Kombinationen, die den Spielstil prägen, mit Einschränkungen [FEST].
@@ -140,7 +146,9 @@ Wucht je Sekunde, Reichweite, Beweglichkeit, Schutz, Leiste.
 3. **Kein Platz** → Warnung: Jede Waffe muss irgendwo die beste Wahl sein (Giant × Ziel: erlegen, Teil holen, unterbrechen, überleben).
 4. **Ausreißer** → Warnung: Jagddauer mehr als 15 % neben dem Mittel der übrigen.
 
-Dieselben Regeln gelten für Rüstungssets und Schaltungen.
+5. **Alleskönner** → Warnung: Ist eine Waffe gegen mehr als die Hälfte der Giants die beste ihres Typs, lohnt sich keine andere mehr.
+
+Dieselben Regeln gelten für Rüstungssets, Energiezellen und Schaltungen.
 - **Neue Region = neue Möglichkeiten, nicht höhere Zahlen.** Neue Stufen gelten für alle Waffen, alte lassen sich mitziehen.
 - Waffen desselben Typs teilen Kombos und Rolle, unterscheiden sich aber in **Fähigkeit und einer passiven Eigenheit**.
   Beispiel: Standardschwert mit Haltungen, späteres Schwert mit Druckwelle. Beides Allrounder, anderer Spielstil.
@@ -150,12 +158,14 @@ Dieselben Regeln gelten für Rüstungssets und Schaltungen.
   mit 20 % Feuer werden 80 Schnitt + 20 Schnitt-Feuer. Die Trefferort-Tabelle aus Abschnitt 2 gilt für beide Teile.
 - Nur der umgewandelte Teil hängt von der Affinität ab [FEST]; Faktoren [VORSCHLAG]: wirksam ×1,5, schwach ×0,5, sonst ×1.
   Im Beispiel also 110, 90 oder 100. Spürbar, aber kein Machtsprung und keine Falle.
-- **Belastung** [FEST: ähnlich xARC]: Der umgewandelte Schaden füllt je Giant und Element ein Konto; ist es voll, löst der Status aus
-  (Feuer: brennt). Gezählt wird Schaden statt Treffer, sonst wären schnelle Waffen immer die besseren Elementwaffen [VORSCHLAG].
+- **Belastung** [FEST]: Der umgewandelte Schaden füllt je Giant und Element ein Konto; ist es voll, löst der Status aus (Feuer: brennt).
+  Gezählt wird Schaden, nicht Treffer [FEST].
 - **Giants** tragen Elemente. **Chaos-Giants**: Die Rüstung hat ein anderes Element als der Kern [FEST].
-- **Elementzelle** [VORSCHLAG]: Das Element steckt als Zelle in der dritten Fassung der Waffe und färbt die Schneide. Einmal aus den Teilen eines Element-Giants
-  gebaut, passt sie in jede Waffe. Sonst bräuchte man jede Waffe je Element einmal, also Grind.
-- **Zweite Zelle**, kommt mit den Chaos-Giants [VORSCHLAG]: eine wirkt auf Schnitt/Bruch, eine auf Kern. Das ist die Antwort auf Chaos-Giants.
+- **Jede Waffe hat ein festes Element** mit eigener Affinität [FEST]. Kein Umstecken: Sonst farmt man ein perfektes Schwert und nie wieder eins.
+  Für jedes Element ein eigenes Schwert zu sammeln, ist ausdrücklich gewollt.
+- **Energiezellen** verändern Handhabung oder Zusatzeffekte, immer mit **Vor- und Nachteil** [FEST], z. B. +15 % Affinität, aber weniger
+  Bruchschaden: Das Schwert trifft schwer schwächer, legt dafür mehr Belastung an. Das Element selbst ändern sie nie.
+- **Chaos-Giants** brauchen so keine Sonderregel [VORSCHLAG]: Klingen wählt man nach dem Element des Kerns, Hammer und Axt nach dem der Rüstung.
 - Anzeige: Farbe = Schadensart, kleines Symbol = Element. Keine zwölf einzelnen Schadensnamen.
 
 **Kein „Normal“** [FEST]: Waffen und Giants von heute sind vom Typ **Arcstahl** [Name VORSCHLAG; andere: Titan, Schwarzstahl, Sternstahl,
@@ -163,7 +173,7 @@ Wolframstahl]. „Legierung“ ist schon eine Ressource. Der Typ kann selbst etw
 - *Arcstahl-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
 - *Arcstahl-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
 
-Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Schaltkreis** = Spielstil, **Zelle** = Element, **Rüstungsset** = Überleben und Bewegung.
+Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Schaltkreis** = Spielstil, **Waffe** = Element und Eigenheit, **Energiezelle** = Feinschliff mit Nachteil, **Rüstungsset** = Überleben und Bewegung.
 
 ## 4. Bewegung: Waffe weg oder bereit [FEST]
 - **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
