@@ -103,13 +103,47 @@ reichen und frei vom Stiel abstehen; dazwischen oben ein Dorn, unten ein kantige
 In unsere Welt übersetzt: dunkler Verbundstiel, weiße Klingenplatten mit blauem Feld und türkis leuchtender Schneide, Klammern statt Lederband.
 
 ### Waffen aufwerten
-Teile statt Schrott [FEST]. Vorschlag: **3 große Stufen** statt 5 Klicks, jede ist eine Jagd mit klarem Ziel.
-1. Zwei passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt).
-2. **Bauart wählen:** *Rammbock* (gelbe Platten, mehr Wucht und Bruch) oder *Marder* (magentafarbene Schneide, mehr Schnitt und Krit).
-   Man sieht sie an der Waffe. Umbauen gibt alles zurück, also keine Falle.
-3. Alpha-Teil aus dem Nest.
+Teile statt Schrott [FEST]. **3 große Stufen** statt 5 Klicks, jede eine Jagd mit klarem Ziel [VORSCHLAG]. Im MVP eine Waffe je Typ [FEST].
+1. *roh:* die Startwaffe.
+2. *gehärtet:* passende Teile (Klingen und Axt abgetrennte, Hammer gebrochene, Schwert gemischt). Öffnet den **Schaltkreis**.
+3. *veredelt:* Alpha-Teil aus dem Nest. Öffnet später den Platz für die Elementzelle.
 
-Stufe 3 ist so stark wie heute +5. Alte Spielstände werden umgerechnet.
+*veredelt* ist so stark wie heute +5. Alte Spielstände werden umgerechnet, alte Module zu Material.
+
+### Schaltkreis: ersetzt Module und Kombinationen
+Das heutige System ist zu beliebig und fliegt raus [FEST]. Gewünscht: Kombinationen, die den Spielstil prägen, mit Einschränkungen [FEST].
+Ersatz [VORSCHLAG]: Zwei verbundene Fassungen in der Waffe ergeben eine selbst gebaute Regel, **WENN** (Auslöser) → **DANN** (Wirkung).
+- WENN z. B.: perfekt ausgewichen · Angriff unterbrochen · Teil ab oder kaputt · Kombo beendet.
+- DANN z. B.: Stamina zurück · Waffenleiste füllt sich · nächster Treffer mit mehr Wucht · kleine Schockwelle.
+- **Nicht beliebig:** Jede Fassung nimmt nur ihre Sorte. Umbauen geht nur in der Schmiede und kostet etwas Credits. Der Waffentyp
+  entscheidet mit: Klingen können nicht unterbrechen, also taugt dieser Auslöser dort nicht und wird gar nicht erst angeboten.
+- **Von selbst ausgeglichen:** Seltene Auslöser machen die Wirkung stark, häufige schwach (Stärke = Budget ÷ Häufigkeit).
+- Vier mal vier Teile ergeben 16 Regeln. Einige Paare können mehr, als dransteht; das findet man erst **im Kampf** heraus.
+
+### Rüstungssets
+- Vier Teile [FEST]: **Kopf, Harnisch, Beine, Füße**. Set-Boni bei **2 und 4** Teilen [FEST]. Mischen (2 + 2) ist gleichwertig.
+- Jede Region hat eigene Rüstungen und Waffen mit eigener Spezialisierung [FEST].
+- Das getroffene Teil bestimmt das Rüstungsteil [VORSCHLAG]: Maske → Kopf, Seiten oder Sicheln → Harnisch, Schwanz → Beine,
+  Schwanzspitze oder Kern → Füße. Ein Set braucht etwa 3–4 Jagden.
+- Boni ändern den Spielstil, keine reinen Schadensprozente [VORSCHLAG]. Rüstung hat keine Fassungen, damit es übersichtlich bleibt.
+
+| Set [VORSCHLAG] | 2 Teile | 4 Teile |
+|---|---|---|
+| **Rammbock** (schwer, etwas langsamer) | Aufladen und Blocken kosten weniger Stamina | beim Ausholen wirft dich kein Treffer um |
+| **Drahtmarder** (leicht) | Ausweichen kostet weniger Stamina | perfektes Ausweichen füllt die Waffenleiste |
+
+### Regeln gegen Power Creep [FEST, Umsetzung VORSCHLAG]
+Ein automatischer Test (`tests/balance.gd`) läuft bei jeder Änderung mit und vergleicht Waffen gleicher Stufe: Schnitt, Bruch, Kern und
+Wucht je Sekunde, Reichweite, Beweglichkeit, Schutz, Leiste.
+1. **Besser in allem** → Fehler: Keine Waffe darf eine andere in jedem Wert erreichen und in einem schlagen.
+2. **Zwilling** → Warnung: Zwei Waffen mit weniger als 10 % Unterschied und gleicher Eigenheit sind überflüssig.
+3. **Kein Platz** → Warnung: Jede Waffe muss irgendwo die beste Wahl sein (Giant × Ziel: erlegen, Teil holen, unterbrechen, überleben).
+4. **Ausreißer** → Warnung: Jagddauer mehr als 15 % neben dem Mittel der übrigen.
+
+Dieselben Regeln gelten für Rüstungssets und Schaltungen.
+- **Neue Region = neue Möglichkeiten, nicht höhere Zahlen.** Neue Stufen gelten für alle Waffen, alte lassen sich mitziehen.
+- Waffen desselben Typs teilen Kombos und Rolle, unterscheiden sich aber in **Fähigkeit und einer passiven Eigenheit**.
+  Beispiel: Standardschwert mit Haltungen, späteres Schwert mit Druckwelle. Beides Allrounder, anderer Spielstil.
 
 ### Elemente (nach dem MVP, ab 0.7a in den Daten vorbereitet)
 - Ein Element **wandelt** einen Anteil des Grundschadens um, es kommt nichts obendrauf [FEST]. Die Schadensart bleibt: Aus 100 Schnitt
@@ -119,18 +153,17 @@ Stufe 3 ist so stark wie heute +5. Alte Spielstände werden umgerechnet.
 - **Belastung** [FEST: ähnlich xARC]: Der umgewandelte Schaden füllt je Giant und Element ein Konto; ist es voll, löst der Status aus
   (Feuer: brennt). Gezählt wird Schaden statt Treffer, sonst wären schnelle Waffen immer die besseren Elementwaffen [VORSCHLAG].
 - **Giants** tragen Elemente. **Chaos-Giants**: Die Rüstung hat ein anderes Element als der Kern [FEST].
-- **Elementzelle** [VORSCHLAG]: Das Element steckt als Zelle in der Waffe und färbt die Schneide. Einmal aus den Teilen eines Element-Giants
+- **Elementzelle** [VORSCHLAG]: Das Element steckt als Zelle in der dritten Fassung der Waffe und färbt die Schneide. Einmal aus den Teilen eines Element-Giants
   gebaut, passt sie in jede Waffe. Sonst bräuchte man jede Waffe je Element einmal, also Grind.
-- **Zweite Zelle** auf der höchsten Stufe [VORSCHLAG]: eine wirkt auf Schnitt/Bruch, eine auf Kern. Das ist die Antwort auf Chaos-Giants.
+- **Zweite Zelle**, kommt mit den Chaos-Giants [VORSCHLAG]: eine wirkt auf Schnitt/Bruch, eine auf Kern. Das ist die Antwort auf Chaos-Giants.
 - Anzeige: Farbe = Schadensart, kleines Symbol = Element. Keine zwölf einzelnen Schadensnamen.
 
 **Kein „Normal“** [FEST]: Waffen und Giants von heute sind vom Typ **Arcstahl** [Name VORSCHLAG; andere: Titan, Schwarzstahl, Sternstahl,
 Wolframstahl]. „Legierung“ ist schon eine Ressource. Der Typ kann selbst etwas [VORSCHLAG]:
 - *Arcstahl-Waffen* sind gegen nichts schwach und haben 10 % mehr Wucht, also verlässlich und gut zum Unterbrechen.
 - *Arcstahl-Giants* haben keine Elementschwäche, dafür 10 % zähere Teile.
-- Aufwertungen heißen *roh → gehärtet → veredelt* (die drei Stufen oben).
 
-Stufe = Stärke, Bauart = Handhabung und Aussehen, Zelle = Element. Jede Sache hat genau eine Aufgabe.
+Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Schaltkreis** = Spielstil, **Zelle** = Element, **Rüstungsset** = Überleben und Bewegung.
 
 ## 4. Bewegung: Waffe weg oder bereit [FEST]
 - **Waffe weg:** so schnell wie heute. Rennen, Klettern, Ernten. `A` zieht die Waffe mit dem ersten Schlag.
@@ -227,17 +260,17 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 | **0.7a Kampf, erster Test** | Drei Schadensarten, Kernschock, Farben · Tempo, Abbrechen, Waffe weg/bereit, Rennen · Schwert und Klingen neu · Rammbock mit aufgeladenen Angriffen, schmalen Treffern, Overclock-Angriffen · **Prüfstand** zuhause: Übungsgegner, der ständig auflädt | Kann man mit dem Schwert gut unterbrechen? Fehlt den Klingen etwas? |
 | **0.7b Kampf, Rest** | Werte aus dem Test · Klingenaxt · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
 | **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
-| **0.9 Fortschritt** | Waffenstufen mit Teilen und Bauarten · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
-| **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton · Rüstungen | Kommen Fremde ohne Erklärung klar? |
+| **0.9 Fortschritt** | Waffenstufen mit Teilen · Schaltkreis statt Module · zwei Rüstungssets · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
+| **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton | Kommen Fremde ohne Erklärung klar? |
 
-Nach dem MVP: Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
+Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
 
 ## 11. Auswertung zweites Log 0.6.0 (37 Minuten, 21 Siege, 1 Tod)
 - Trefferraten bestätigen „zu schnell“: Klingen 3,9 je Sekunde, Schwert 1,5, Hammer 0,5. Jagden dauern 30–92 s.
 - **Hinterhalt ist zu stark:** Schwert mit dieser Kombination hatte bis zu 29 Krits bei 31 Treffern und nahm in 3 von 5 Jagden keinen
   Schaden. Ausweichen, schlagen, ausweichen schlägt alles andere. Mit der Rolle würde das noch stärker: höchstens alle 5 s ein Krit.
 - **Alle vier versteckten Kombinationen gefunden**, aber durch Probieren an der Werkbank statt auf der Jagd. Vorschlag: Eine Kombination
-  zeigt sich erst, wenn sie im Kampf zum ersten Mal wirkt. Dazu neue, weil diese nun bekannt sind.
+  zeigt sich erst, wenn sie im Kampf zum ersten Mal wirkt. Das übernimmt ab 0.9 der Schaltkreis.
 - Neu gewürfelt wurde bis zu siebenmal hintereinander (bleibt im MVP).
 - Im Log ergänzen: Ausweichen, schwere Angriffe, Kits, Pylonen, Schaden je Art, Haltung, Konter.
 
@@ -248,4 +281,5 @@ Nach dem MVP: Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-
 - `touch.gd`: Impuls-Taste wird Fähigkeitstaste, Beschriftung je Waffe und Zustand; schwere Taste bei Klingen ausblenden.
 - `wave.gd` für Rupture Stance (klein) und das spätere Druckwellen-Schwert weiterverwenden.
 - `boss.gd`: Rammbock-Overclock zu allgemeiner Wut verallgemeinern; Angriffe bekommen `interrupt` und `telegraph`.
-- Module „Sägekante“, „Rammkopf“, „Kondensator“ und „Splitterspule“ an neue Schadensarten und den Impuls-Slam anpassen.
+- Alte Module bis 0.9 nur so weit anpassen, dass nichts kaputt ist; keine Arbeit hineinstecken, der Schaltkreis ersetzt sie.
+- `tests/balance.gd` schon in 0.7a anlegen (Regel 1 und 4 für drei Waffen), in 0.7b um die Axt erweitern.
