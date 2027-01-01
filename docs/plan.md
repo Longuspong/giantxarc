@@ -288,6 +288,18 @@ Faustregel [FEST]: 3–4 Optiken mit je 2–4 Räumen, verschieden groß und gef
 | **Rostwald** (Marder) | *Lichtung:* echte Nadelbäume zwischen Robotik-Pflanzen · *Wurzelhang:* zwei Höhen · *Kristallgrotte:* leuchtende Kristalle |
 | **Kühlwerk** (später) | Röhrenwerk und Kühlbecken von heute zusammengelegt |
 
+**Bildvorlagen vom Nutzer** (01.01., zwei KI-Bilder der ganzen Region, liegen nur im Chat; weitere Gebietsbilder kommen nicht, für Waffen und
+Rüstungen später denkbar). Daraus für 0.8:
+- **Eine Farbwelt je Zone**, daran erkennt man ohne Karte, wo man ist: Absturzstelle Anthrazit + Türkis, Schrottberge Sand + Rostorange + Warngelb,
+  Rostwald Moosgrün + Rostrot + Türkis, Kristallgrotte Violett.
+- **Arenaboden ruhig und fast leer, Details nur am Rand.** Dunkle Konturen, flache Farbstufen.
+- *Frachterring:* Trümmerbogen aus einzelnen Hüllensegmenten mit türkisen Lichtmasten rundum, großes helles Wrack in der Mitte.
+- *Landebahn:* schräger Streifen, schwarze Schleifspur, Lichter und Container an den Seiten. *Triebwerksfeld:* wenige, sehr große Triebwerke.
+- *Große Halde:* Rand aus **gebogenen Rumpfplatten** statt Müllhaufen, Fahnen, Zelte und runde Landeplattform vorn.
+- *Pressenhof:* zwei hohe Pressen, Magnetkran, Würfelstapel, Warnstreifen. *Kabelschlucht:* zwei Terrassen, Masten, ein türkis leuchtendes Kabel.
+- *Lichtung:* Nadelbäume, dazwischen Pflanzen mit rostroten Metallblättern. *Wurzelhang:* Ranken und Kabel über Stufen. *Kristallgrotte:* violett/türkis.
+- **Übergänge:** aufgerissener Rumpf als Tunnel, umgestürzter Kran als Brücke, verbrannter Boden läuft weich in Sand aus, Moos kriecht über Rost.
+
 - Basislager am Rand der Großen Halde; dort starten alle Einsätze. Nester liegen in Landebahn, Kabelschlucht und Kristallgrotte.
 - **Ressourcen:** Kristalle (Spitzhacke oder Bruchwaffe), Fasern (Pflanzen, Schnittwaffe geht auch), Legierung (Wracks, Kleinvieh).
   Nur drei Sorten und immer am Weg: kein Grind [VORSCHLAG]. Kristalle → Gadgets, Fasern → Kits, Legierung → Waffen und Station.
@@ -350,7 +362,12 @@ Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [V
 7. **Prüfstand:** unzerstörbarer Übungsgegner mit einem Teil zum Brechen, einem zum Abtrennen und einer offenen Stelle. Lädt alle 5 s auf und
    zeigt Schaden je Art und ob eine Unterbrechung zu früh, zu spät oder richtig war.
 
-Fragen an den Nutzer nach 0.7a: Ist das Tempo schwer genug? Unterbrechen mit dem Schwert: zu leicht, zu schwer, lohnend? Sind Klingen ohne
+8. **Kamera** (Frage des Nutzers: drehbar, damit die Finger den Giant nicht verdecken?): Am Handy rückt der Kampf in die obere Bildmitte, weg von den
+   Daumen; steht der Giant unter einem, rückt sie stärker nach [VORSCHLAG]. Drehen in festen Schritten erst in 0.8 prüfen, wenn die Räume neu
+   entstehen: Heute sind die Wände oben im Bild hoch und unten niedrig, gedreht verdecken sie die Sicht. Freies oder automatisches Drehen nicht, weil
+   beide Daumen belegt sind und sich beim Umrunden ständig die Stickrichtung ändern würde.
+
+Fragen an den Nutzer nach 0.7a: Verdecken die Finger noch zu viel? Ist das Tempo schwer genug? Unterbrechen mit dem Schwert: zu leicht, zu schwer, lohnend? Sind Klingen ohne
 iframes zu verwundbar? Fehlt ihnen eine Taste? Werden die Haltungen benutzt, und welche?
 
 ## 11. Auswertung zweites Log 0.6.0 (37 Minuten, 21 Siege, 1 Tod)

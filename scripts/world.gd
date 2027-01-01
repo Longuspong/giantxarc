@@ -26,6 +26,8 @@ var boss: Boss:
 		var best: Boss = null
 		var best_rank := INF
 		for b in bosses:
+			if b.def.has("practice"):
+				continue
 			var rank: float = Kit.flat(b.position - game.player.position).length() + (1000.0 if b.state in ["roam", "dead"] else 0.0)
 			if rank < best_rank:
 				best_rank = rank
@@ -183,6 +185,9 @@ func home_direction() -> Vector2:
 
 func _wake(r: Room) -> void:
 	r.live = true
+	if r.data.has("practice"):
+		_spawn_boss("pruefstand", false, r, r.center + Room.to_world(r.data.practice), {})
+		bosses[-1].rotation.y = Kit.yaw(Room.to_world(Vector2(-0.6, -1.0)))
 	if r.data.get("alpha", false):
 		if not r.cleared:
 			_spawn_boss(Rooms.NATIVE, true, r, _far_side(r), alpha)
@@ -206,7 +211,7 @@ func _sleep(r: Room) -> void:
 		c.queue_free()
 	for b in bosses.filter(func(b): return b.room == r):
 		b.clear_telegraphs()
-		if b.state != "dead":
+		if b.state != "dead" and not b.def.has("practice"):
 			var state: Dictionary = alpha if b.alpha else giants[b.id]
 			state["hp"] = b.hp
 			state["broken"] = b.parts.keys().filter(b.broken)

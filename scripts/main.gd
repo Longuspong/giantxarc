@@ -24,7 +24,15 @@ var world: World
 var use_touch := false
 var using_pad := false
 var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "sword": 0, "hammer": 0},
-	"owned": [], "slots": {"blades": [], "sword": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"]}
+	"owned": [], "slots": {"blades": [], "sword": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"],
+	"seen": {},  # wie oft ein Giant-Angriff schon gezeigt wurde, siehe Boss.TEACH
+	"settings": {"facing": false, "vibration": true, "shake": true, "areas": false}}
+const SETTINGS := {
+	"facing": ["Schläge in Blickrichtung", "Aus: Schläge drehen sich zum passenden Teil, der Stick gibt die Richtung vor.\nEin: Schläge gehen genau dahin, wohin du schaust."],
+	"areas": ["Bodenflächen immer anzeigen", "Aus: Rote Flächen nur bei Flächenangriffen und solange ein Angriff neu ist."],
+	"vibration": ["Vibration", ""],
+	"shake": ["Kamerawackeln", ""],
+}
 var room: Room:
 	get: return world.room
 var order := {}             # laufender Auftrag, siehe orders.gd
@@ -38,6 +46,7 @@ var cam_boss := 0.0         # 0 = nur Spieler, 1 = Spieler und Giant im Bild
 var cam_offset := Vector3.ZERO
 var env: Environment
 var title := {"text": "", "sub": "", "time": 0.0}
+var tally := {}             # Zähler der laufenden Jagd fürs Log, siehe count()
 
 func _ready() -> void:
 	_setup_input()
@@ -72,9 +81,9 @@ func _ready() -> void:
 func _setup_input() -> void:
 	var keys := {
 		"left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN],
-		"attack": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "module": [KEY_Q], "repair": [KEY_E], "camp": [KEY_ESCAPE], "use": [KEY_F],
+		"attack": [KEY_J], "heavy": [KEY_K], "dodge": [KEY_SPACE], "skill": [KEY_Q], "holster": [KEY_R], "repair": [KEY_E], "camp": [KEY_ESCAPE], "use": [KEY_F],
 	}
-	var pad := {"attack": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_A, "module": JOY_BUTTON_RIGHT_SHOULDER, "repair": JOY_BUTTON_B, "camp": JOY_BUTTON_START}
+	var pad := {"attack": JOY_BUTTON_X, "heavy": JOY_BUTTON_Y, "dodge": JOY_BUTTON_A, "skill": JOY_BUTTON_RIGHT_SHOULDER, "holster": JOY_BUTTON_LEFT_SHOULDER, "repair": JOY_BUTTON_B, "camp": JOY_BUTTON_START}
 	var axes := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0]}
 	for action in keys:
 		InputMap.add_action(action, 0.25)
@@ -127,6 +136,7 @@ func new_trip() -> void:
 	world.add_child(player)
 	world.start_trip()
 	GameLog.add("ausflug", {"nest": world.nest_spot, "giants": world.whereabouts()})
+	tally.clear()
 	hud = Hud.new()
 	hud.game = self
 	ui.add_child(hud)
@@ -217,12 +227,14 @@ func gain(item: String, count: int) -> void:
 
 ## Deterministisch: genau das gebrochene Teil, sofort und sicher.
 func part_broken(b: Boss, id: String) -> void:
+	if b.def.has("practice"):
+		return
 	GameLog.add("teil", {"teil": id, "gegner": b.tag(), "waffe": player.weapon, "zeit": int(hunt_time)})
 	gain(b.parts[id].drop, 1)
 	order_event("part", {"giant": b.id, "alpha": b.alpha, "part": id, "item": b.parts[id].drop})
 
 func enemy_died(b: Boss) -> void:
-	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp), "treffer": b.hits, "offen": b.open_hits, "krits": b.crits, "dauer": int(b.fight_time)})
+	GameLog.add("sieg", {"gegner": b.tag(), "waffe": player.weapon, "leben": int(player.hp), "treffer": b.hits, "offen": b.open_hits, "krits": b.crits, "dauer": int(b.fight_time)}.merged(_tally()))
 	for item in b.def.loot:
 		gain(item, b.def.loot[item])
 	save.credits += b.def.credits
@@ -245,8 +257,19 @@ func order_event(event: String, data: Dictionary) -> void:
 			GameLog.add("auftrag_erfuellt", {"auftrag": id, "zeit": int(hunt_time)})
 			_store_save()
 
+## Zähler für das Log: Schaden je Art, Ausweichen, Unterbrechungen und so weiter.
+func count(what: String, amount := 1.0) -> void:
+	tally[what] = tally.get(what, 0.0) + amount
+
+func _tally() -> Dictionary:
+	var out := {"blickrichtung": save.settings.facing}
+	for k in tally:
+		out[k] = roundi(tally[k])
+	tally.clear()
+	return out
+
 func player_died() -> void:
-	GameLog.add("tod", {"raum": room.data.name, "gegner": boss.tag() if boss else "", "waffe": player.weapon})
+	GameLog.add("tod", {"raum": room.data.name, "gegner": boss.tag() if boss else "", "waffe": player.weapon}.merged(_tally()))
 	over = true
 	var trip := player
 	await get_tree().create_timer(1.4).timeout
@@ -302,8 +325,6 @@ func open_home() -> void:
 	var w: String = save.weapon
 	var level: int = save.levels[w]
 	_label(left, "%s +%d · Module %d/%d" % [Weapons.DEFS[w].name, level, save.slots[w].size(), Items.SLOTS], 22)
-	var grade := func(kind): return "stark" if player.stats[kind] >= 1.0 else ("mittel" if player.stats[kind] >= 0.5 else "schwach")
-	_label(left, "◆ brechen: %s · ✂ abtrennen: %s" % [grade.call("break"), grade.call("sever")], 15)
 	var info := _label(left, Weapons.DEFS[w].desc, 15)
 	info.custom_minimum_size.x = 320
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -343,8 +364,9 @@ func open_home() -> void:
 	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var foot := HBoxContainer.new()
 	box.add_child(foot)
-	_button(foot, "Log kopieren", _copy_log)
-	_button(foot, "Schließen", close_home, 560)
+	_button(foot, "Log kopieren", _copy_log, 240)
+	_button(foot, "Einstellungen", open_settings.bind(open_home), 240)
+	_button(foot, "Schließen", close_home, 400)
 
 func close_home() -> void:
 	if menu:
@@ -486,10 +508,32 @@ func pause() -> void:
 		touch.release_all()
 		touch.visible = false
 	get_tree().paused = true
+	_pause_menu()
+
+func _pause_menu() -> void:
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
 	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
+	_button(box, "Einstellungen", open_settings.bind(_pause_menu))
 	_button(box, "Heimkehren", travel_home)
+
+## back = Menü, in das man zurückkehrt.
+func open_settings(back: Callable) -> void:
+	var box := _panel("EINSTELLUNGEN", "Gelten sofort und bleiben gespeichert.")
+	for key in SETTINGS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		box.add_child(row)
+		_button(row, "Ein" if save.settings[key] else "Aus", _flip_setting.bind(key, back), 110)
+		var text := _label(row, SETTINGS[key][0] + ("\n" + SETTINGS[key][1] if SETTINGS[key][1] else ""), 17)
+		text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_button(box, "Zurück", back)
+
+func _flip_setting(key: String, back: Callable) -> void:
+	save.settings[key] = not save.settings[key]
+	GameLog.add("einstellung", {"id": key, "an": save.settings[key]})
+	_store_save()
+	open_settings(back)
 
 func resume() -> void:
 	if menu:
@@ -516,7 +560,7 @@ func _notification(what: int) -> void:
 		pause()
 
 func vibrate(ms: int) -> void:
-	if OS.has_feature("mobile"):
+	if save.settings.vibration and OS.has_feature("mobile"):
 		Input.vibrate_handheld(ms)
 
 # ---------------------------------------------------------------- Laufend
@@ -543,6 +587,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if not over:
+		_mark_targets()
 		hunt_time += delta
 		world.update(delta, cam_focus)
 		title.time -= delta
@@ -561,15 +606,22 @@ func _process(delta: float) -> void:
 
 ## Etwas voraus in Laufrichtung; im Kampf schwenkt sie weich zwischen Spieler und Giant.
 func _camera_goal(delta: float) -> Vector3:
-	var fighting := false
-	if boss and not boss.state in ["roam", "dead"]:
-		var off := Kit.flat(boss.position - player.position)
-		if off.length() < 18.0:
-			fighting = true
-			cam_offset = off * (0.45 if use_touch else 0.35)
-	cam_boss = move_toward(cam_boss, 1.0 if fighting else 0.0, delta * 1.1)
+	var fight := fighting()
+	if fight:
+		cam_offset = Kit.flat(boss.position - player.position) * (0.45 if use_touch else 0.35)
+		if use_touch:
+			# Die Daumen verdecken den unteren Rand: Kampf in die obere Bildmitte rücken,
+			# umso mehr, je weiter unten der Giant steht.
+			var down := Vector3(0, 0, 1).rotated(Vector3.UP, CAM_YAW)
+			var below := clampf(cam_offset.dot(down) / 4.0, 0.0, 1.0)
+			cam_offset += down * (1.4 + 2.2 * below)
+	cam_boss = move_toward(cam_boss, 1.0 if fight else 0.0, delta * 1.1)
 	var ahead := player.facing * 2.2 if player.moving else Vector3.ZERO
 	return player.position + ahead.lerp(cam_offset, smoothstep(0.0, 1.0, cam_boss))
+
+## Kämpft gerade ein Giant in der Nähe?
+func fighting() -> bool:
+	return boss != null and not boss.state in ["roam", "dead"] and Kit.flat(boss.position - player.position).length() < 18.0
 
 func snap_camera() -> void:
 	cam_focus = player.position
@@ -582,24 +634,50 @@ func _player_on_screen() -> Vector2:
 
 func _move_camera() -> void:
 	cam.position = cam_focus + cam.basis.z * 60.0
-	cam.h_offset = randf_range(-1, 1) * shake_amount * 0.4
-	cam.v_offset = randf_range(-1, 1) * shake_amount * 0.4
+	var wobble := shake_amount * 0.4 if save.settings.shake else 0.0
+	cam.h_offset = randf_range(-1, 1) * wobble
+	cam.v_offset = randf_range(-1, 1) * wobble
 
-## Maus: Richtung zum Zeiger. Touch/Pad: automatisch auf den nahen Boss.
-func aim_direction(p: Player) -> Vector3:
+## Wohin geht der nächste Schlag? type = Schadensart, reach = Reichweite samt Ausfallschritt. ZERO = Blick behalten.
+## Maus: zum Zeiger. Touch/Pad: zum passenden Teil; gedrückter Stick gibt die Richtung vor.
+func aim_direction(p: Player, type: String, reach: float) -> Vector3:
 	if use_touch or using_pad:
-		var best := Vector3.ZERO
-		var best_d := 7.5
-		for t in critters + world.bosses.filter(func(b): return b.state != "dead"):
-			var to := Kit.flat(t.position - p.position)
-			var d: float = to.length() - (t.radius if t is Boss else 0.0)
-			if d < best_d:
-				best_d = d
-				best = to.normalized()
-		return best
+		var stick := p._move_input().normalized()
+		if save.settings.facing:
+			return stick
+		var best := []
+		for b in world.bosses:
+			if b.state != "dead":
+				var found: Array = b.aim_spot(p.position, stick, type, reach)
+				if found and (best.is_empty() or found[0] < best[0]):
+					best = found
+		for c in critters:
+			var to := Kit.flat(c.position - p.position)
+			var d: float = to.length()
+			if d < Boss.AIM_RANGE and (best.is_empty() or d < best[0]) and (stick == Vector3.ZERO or d < 1.5 or stick.angle_to(to) < deg_to_rad(75)):
+				best = [d, c.position]
+		return stick if best.is_empty() else Kit.flat(best[1] - p.position).normalized()
 	var mouse := get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP, 1.0).intersects_ray(cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))
 	return Vector3.ZERO if hit == null else Kit.flat(hit - p.position).normalized()
+
+## Teile, die der nächste leichte oder schwere Schlag träfe, leuchten schwach in der Farbe der Schadensart.
+func _mark_targets() -> void:
+	for b in world.bosses:
+		b.marks.clear()
+	if not player.drawn:
+		return
+	for a in player.next_attacks():
+		var type := Damage.main_type(player._mix(a))
+		var dir := aim_direction(player, type, a.range + a.lunge)
+		if dir == Vector3.ZERO:
+			dir = player.facing
+		for b in world.bosses:
+			if b.state == "dead":
+				continue
+			var place: String = b.pick(player.position, dir, {"reach": a.range + a.lunge, "arc": a.arc}, type)
+			if place != "" and place != "body":
+				b.marks[place] = Damage.COLORS[type]
 
 # ---------------------------------------------------------------- Effekte
 
@@ -611,7 +689,7 @@ func hitstop(time: float) -> void:
 	await get_tree().create_timer(time, true, false, true).timeout
 	Engine.time_scale = 1.0
 
-## big: 0 normal, 1 offene Stelle, 2 kritisch.
+## Schadenszahlen in der Farbe der Schadensart. big: 0 normal, 1 offene Stelle, 2 kritisch.
 func popup(pos: Vector3, text: String, color: Color, big := 0) -> void:
 	var l := Label3D.new()
 	l.text = text

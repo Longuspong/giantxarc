@@ -110,21 +110,26 @@ func _roam(delta: float) -> void:
 		timer = randf_range(1.0, 4.0)
 		roam_goal = game.world.confine(den + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)), RADIUS, room)
 
-func take_hit(from: Vector3, facing: Vector3, reach: float, arc: float, dmg: float, crit := false) -> bool:
+func in_reach(from: Vector3, reach: float) -> bool:
+	return state != "dead" and Kit.flat(position - from).length() - RADIUS <= reach
+
+## hit wie bei Giants; Kleinvieh hat keine Teile und nimmt von jeder Schadensart gleich viel.
+func take_hit(from: Vector3, facing: Vector3, hit: Dictionary) -> bool:
 	if state == "dead":
 		return false
 	var to := Kit.flat(position - from)
-	if to.length() - RADIUS > reach:
-		return false
-	if arc < 360 and to.length() > 1.0 and facing.angle_to(to) > deg_to_rad(arc * 0.5):
+	if hit.has("to"):
+		if Kit.flat(position - Geometry3D.get_closest_point_to_segment(position, from, hit.to)).length() - RADIUS > hit.reach:
+			return false
+	elif to.length() - RADIUS > hit.reach or (hit.arc < 360 and to.length() > 1.0 and facing.angle_to(to) > deg_to_rad(hit.arc * 0.5)):
 		return false
 	alarm()
-	hp -= dmg
+	hp -= hit.damage
 	knock = to.normalized() * 7.0
 	eye.visible = true
 	state = "rest"
 	timer = 0.35
-	game.popup(position - Vector3(0, 1.2, 0), "%d" % dmg, Kit.PHASE if crit else Color.WHITE, 1 if crit else 0)
+	game.popup(position - Vector3(0, 1.2, 0), "%d" % hit.damage, Color.WHITE, 1 if hit.get("crit", false) else 0)
 	if hp <= 0.0:
 		state = "dead"
 		game.burst(position + Vector3(0, 0.6, 0), Kit.STEEL, 8)

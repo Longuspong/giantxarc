@@ -50,13 +50,7 @@ func _draw() -> void:
 		_plate(Rect2(bx - 14, 10, bw + 28, 78))
 		var name_text: String = b.def.name + ("  [OVERCLOCK]" if b.overclock else "")
 		var name_color := Kit.DANGER if b.overclock else Kit.INK
-		if b.exposed > 0.0:
-			# Name links, Restzeit der Verwundbarkeit rechts.
-			var left_text := "VERWUNDBAR %d s" % ceil(b.exposed)
-			_text(Vector2(bx, 34), name_text, 18, name_color)
-			_text(Vector2(bx + bw - ThemeDB.fallback_font.get_string_size(left_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x, 34), left_text, 18, Color("12806c"))
-		else:
-			_text(Vector2(bx + bw * 0.5, 34), name_text, 22, name_color, true)
+		_text(Vector2(bx + bw * 0.5, 34), name_text, 22, name_color, true)
 		_bar(Rect2(bx, 44, bw, 20), b.hp / b.max_hp, Kit.ENEMY)
 		_bar(Rect2(bx, 70, bw, 8), b.stagger / b.def.stagger, Kit.SHIELD)
 	if b:
@@ -67,8 +61,10 @@ func _draw() -> void:
 		for id in known:
 			var part: Dictionary = b.parts[id]
 			var mark := "✔ " if b.broken(id) else ("✂ " if part.kind == "sever" else "◆ ")
-			_text(Vector2(right - 250, y), mark + part.name + ("  +%d %%" % roundi((Boss.OPEN_BONUS - 1.0) * 100) if b.broken(id) and not b.gone(id) else ""), 18, Color("8a5f00") if b.broken(id) else Kit.INK)
+			_text(Vector2(right - 250, y), mark + part.name + ("  Kern ×2" if b.broken(id) and not b.gone(id) else ""), 18, Color("8a5f00") if b.broken(id) else Kit.INK)
 			y += 30.0
+	elif game.room.id == "home":
+		_practice_board(Vector2(bx, 10), bw)
 	_compass(Vector2(right - 62, 222))
 	_title(Vector2(w * 0.5, h * 0.3))
 	if not game.order.is_empty():
@@ -87,22 +83,39 @@ func _draw() -> void:
 	_text(Vector2(24, top + 26), "MONARC · " + Weapons.DEFS[p.weapon].name, 18)
 	_bar(Rect2(24, top + 36, 316, 20), p.hp / p.max_hp, Kit.PLAYER)
 	_bar(Rect2(24, top + 62, 316, 10), p.stamina / Player.MAX_STAMINA, Color("e0a100"))
-	_text(Vector2(24, top + 94), Weapons.DEFS[p.weapon].meter_name, 14, Color("5a6480"))
+	_text(Vector2(24, top + 94), p.stance.name + " STANCE" if p.stance else Weapons.DEFS[p.weapon].meter_name, 14, Color("5a6480"))
 	if p.weapon == "hammer":
 		for i in 3:
 			_bar(Rect2(174 + i * 58, top + 82, 50, 14), clampf(p.meter - i, 0.0, 1.0), Kit.ENEMY)
 	else:
-		_bar(Rect2(160, top + 82, 180, 14), p.overdrive / Weapons.OVERDRIVE.time if p.overdrive > 0.0 else p.meter / 100.0, Kit.PHASE)
+		var running: bool = p.overdrive > 0.0 or p.stance_time > 0.0
+		_bar(Rect2(160, top + 82, 180, 14), p.skill_level(), Color("2fa893") if running else Kit.PHASE)
 	if game.touch:
 		return
-	var mod := "bereit" if p.module_cd <= 0.0 else "%d s" % ceil(p.module_cd)
-	_text(Vector2(24, top + 120), "Q  Rebond-Impuls: " + mod, 16)
+	var skill: String = Weapons.DEFS[p.weapon].skill.capitalize()
+	if p.stance_pick > 0.0:
+		_text(Vector2(w * 0.5, h * 0.72), "LMB Speed · RMB Rupture · Q Energy", 22, Kit.INK, true, true)
+	_text(Vector2(24, top + 120), "Q  %s: %s" % [skill, "bereit" if p.skill_ready() else ("%d s" % ceil(p.module_cd) if p.weapon == "hammer" else "%d %%" % (p.skill_level() * 100))], 16)
 	_text(Vector2(24, top + 144), "E  Reparatur-Kit: %d" % p.repairs, 16)
 
-	var help := "WASD laufen · Maus zielen · LMB leicht · RMB schwer · LEERTASTE ausweichen · ESC Pause"
+	var help := "WASD laufen · Maus zielen · LMB leicht · RMB schwer · LEERTASTE ausweichen · R Waffe weg/ziehen · ESC Pause"
 	var help_w := ThemeDB.fallback_font.get_string_size(help, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	_text(Vector2(w - 16 - help_w, h - 16), help, 14)
 
+## Anzeige des Prüfstands: Schaden je Art und Sekunde, letzte Unterbrechung.
+func _practice_board(at: Vector2, bw: float) -> void:
+	for b in game.world.bosses:
+		if not b.def.has("practice") or Kit.flat(b.position - game.player.position).length() > 9.0:
+			continue
+		_plate(Rect2(at.x - 14, at.y, bw + 28, 78))
+		_text(at + Vector2(0, 24), "PRÜFSTAND", 16)
+		_text(at + Vector2(110, 24), b.verdict if b.verdict else {"blades": "Leuchtet der Ring: Er zählt als offen", "sword": "Leuchtet der Ring: schwer schlagen", "hammer": "Leuchtet der Ring: Impuls zünden"}[game.player.weapon], 16, Color("12806c"))
+		var out: Dictionary = b.readout()
+		var x := at.x
+		for type in out:
+			_text(Vector2(x, at.y + 62), "%s %d/s" % [Damage.NAMES[type], out[type]], 20)
+			draw_rect(Rect2(x, at.y + 67, bw / 3.0 - 16.0, 5), Damage.COLORS[type].darkened(0.1))
+			x += bw / 3.0
 
 ## Kompass: Norden ist oben; der blaue Zeiger weist nach Hause.
 func _compass(c: Vector2) -> void:

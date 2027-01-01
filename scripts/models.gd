@@ -5,39 +5,72 @@ static func build(b: Boss) -> void:
 	match b.def.model:
 		"rammbock": _rammbock(b)
 		"marder": _marder(b)
+		"pruefstand": _pruefstand(b)
 		_: push_error("Kein Modell: " + b.def.model)
 
 ## Bewegung je Bild, nach dem Verhalten.
 static func animate(b: Boss, delta: float) -> void:
-	if b.def.model == "marder":
-		_move_marder(b, delta)
+	match b.def.model:
+		"rammbock": _move_rammbock(b, delta)
+		"marder": _move_marder(b, delta)
+		"pruefstand": _move_pruefstand(b, delta)
+
+## Fortschritt des Ausholens 0..1, und wie frisch der Schlag danach ist (1 = gerade eben, 0 = vorbei).
+static func _wind(b: Boss) -> float:
+	if b.state != "windup":
+		return 0.0
+	return clampf(1.0 - b.timer / (b.move.windup if b.fresh else b.move.again), 0.0, 1.0)
+
+static func _after(b: Boss, time: float) -> float:
+	return clampf((b.timer - b.move.recover + time) / time, 0.0, 1.0) if b.state == "recover" else 0.0
 
 static func _rammbock(b: Boss) -> void:
 	var body := b.body
+	var legs := []
 	for x in [-1.3, 1.3]:
 		for z in [-1.1, 1.2]:
-			b.legs.append(Kit.box(body, Vector3(0.6, 1.2, 0.7), Kit.FRAME, Vector3(x, 0.6, z), 0.05))
+			var hip := _joint(body, Vector3(x, 1.25, z))
+			Kit.box(hip, Vector3(0.6, 1.2, 0.7), Kit.FRAME, Vector3(0, -0.65, 0), 0.05)
+			Kit.box(hip, Vector3(0.66, 0.16, 0.76), Kit.F10, Vector3(0, -0.95, 0), 0.0)
+			legs.append(hip)
 	Kit.box(body, Vector3(2.5, 1.2, 3.4), Kit.STEEL, Vector3(0, 1.6, 0), 0.06)
 	Kit.box(body, Vector3(2.54, 0.22, 3.44), Kit.F10, Vector3(0, 1.3, 0), 0.0)
-	Kit.box(body, Vector3(1.3, 0.9, 1.0), Kit.FRAME, Vector3(0, 1.55, 2.0), 0.05)
-	Kit.box(body, Vector3(0.9, 0.16, 0.08), Kit.DANGER, Vector3(0, 1.75, 2.52), 0.0, true)
+	# Mörserrohre auf dem Rücken, fahren beim Aufladen aus.
+	var stacks := []
 	for x in [-0.6, 0.6]:
-		Kit.cyl(body, 0.28, 1.1, Kit.FRAME, Vector3(x, 2.6, -1.0), 8, 0.05)
+		var pipe := _joint(body, Vector3(x, 2.6, -1.0))
+		Kit.cyl(pipe, 0.28, 1.1, Kit.FRAME, Vector3.ZERO, 8, 0.05)
+		Kit.cyl(pipe, 0.34, 0.16, Kit.F10, Vector3(0, 0.5, 0), 8, 0.03)
+		stacks.append(pipe)
 	b.core = Kit.cyl(body, 0.55, 0.3, Kit.ENEMY, Vector3(0, 2.32, 0.2), 6, 0.05, true)
+	# Kopf mit Hals: holt zum Biss nach hinten aus.
+	var head := _joint(body, Vector3(0, 1.55, 1.5))
+	Kit.box(head, Vector3(1.3, 0.9, 1.0), Kit.FRAME, Vector3(0, 0, 0.5), 0.05)
+	Kit.box(head, Vector3(0.9, 0.16, 0.08), Kit.DANGER, Vector3(0, 0.2, 1.02), 0.0, true)
+	var jaw := _joint(head, Vector3(0, -0.35, 0.5))
+	Kit.box(jaw, Vector3(1.1, 0.22, 1.1), Kit.STEEL, Vector3(0, -0.1, 0.45), 0.04)
+	for x in [-0.36, 0.0, 0.36]:
+		Kit.box(jaw, Vector3(0.16, 0.26, 0.16), Kit.CHROME, Vector3(x, 0.1, 0.9), 0.02)
 	b.parts.head.nodes = [
-		Kit.box(body, Vector3(2.3, 1.3, 0.45), Kit.F10, Vector3(0, 1.2, 2.75), 0.05),
-		Kit.box(body, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(0.95, 1.9, 2.8), 0.04),
-		Kit.box(body, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(-0.95, 1.9, 2.8), 0.04),
+		Kit.box(head, Vector3(2.3, 1.3, 0.45), Kit.F10, Vector3(0, -0.35, 1.25), 0.05),
+		Kit.box(head, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(0.95, 0.35, 1.3), 0.04),
+		Kit.box(head, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(-0.95, 0.35, 1.3), 0.04),
 	]
+	# Strahlkugel vor dem Maul, wächst beim Aufladen.
+	var orb := SphereMesh.new()
+	orb.radius = 0.5
+	orb.height = 1.0
+	orb.radial_segments = 10
+	orb.rings = 5
+	var ball := Kit.mesh(head, orb, Kit.PHASE, Vector3(0, 0.35, 1.9), 0.0, true)
+	ball.visible = false
 	for side in ["left", "right"]:
 		var x := 1.55 if side == "left" else -1.55
 		b.parts[side].nodes = [
 			Kit.box(body, Vector3(0.6, 1.3, 1.8), Kit.STEEL, Vector3(x, 2.0, 0.4), 0.05),
 			Kit.box(body, Vector3(0.64, 0.2, 1.84), Kit.F10, Vector3(x, 2.35, 0.4), 0.0),
 		]
-	var tail := Node3D.new()
-	tail.position = Vector3(0, 1.6, -1.7)
-	body.add_child(tail)
+	var tail := _joint(body, Vector3(0, 1.6, -1.7))
 	Kit.box(tail, Vector3(0.45, 0.45, 1.6), Kit.FRAME, Vector3(0, 0, -0.6), 0.05)
 	var saw := Kit.cyl(tail, 0.95, 0.18, Kit.CHROME, Vector3(0, 0, -1.6), 10, 0.05)
 	saw.rotation.z = PI / 2
@@ -46,6 +79,142 @@ static func _rammbock(b: Boss) -> void:
 		var horn := Kit.cyl(body, 0.22, 1.6, Kit.DANGER, Vector3(0, 3.0, 0.9), 5, 0.05)
 		horn.rotation.x = 0.6
 		b.parts.spike.nodes = [horn]
+	b.rig = {"head": head, "jaw": jaw, "tail": tail, "saw": saw, "legs": legs, "stacks": stacks, "orb": ball, "run": 0.0,
+		"glow": {"stack": stacks, "orb": [ball]}}
+
+## Jeder Angriff hat seine eigene Haltung beim Ausholen, damit man ihn ohne rote Fläche erkennt.
+static func _move_rammbock(b: Boss, delta: float) -> void:
+	var r: Dictionary = b.rig
+	var now := Time.get_ticks_msec() * 0.001
+	var k := _wind(b)
+	var ease_k := smoothstep(0.0, 0.7, k)
+	var pos := Vector3(0, sin(now * 1.8) * 0.03, 0)
+	var rot := Vector3.ZERO
+	var head := Vector3(sin(now * 1.3) * 0.04, 0, 0)
+	var head_z := 1.5
+	var jaw := 0.0
+	var tail := sin(now * 1.6) * 0.12
+	var stack := 0.0
+	var step := 0.0
+	var quick := 9.0
+	var orb := 0.0
+	r.run += delta * b.pace * 2.1
+	if b.pace > 0.1:
+		step = 0.5 if b.pace < 8.0 else 0.95
+		pos.y += absf(sin(r.run)) * 0.08
+	var hit := 0.0
+	match b.state:
+		"windup":
+			match b.attack:
+				"slam":  # bäumt sich auf
+					rot.x = -0.5 * ease_k
+					pos = Vector3(0, 0.75 * ease_k, -0.3 * ease_k)
+				"bite":  # Kopf weit zurück, Maul auf
+					head = Vector3(-0.55 * ease_k, 0, 0)
+					head_z = 1.5 - 0.55 * ease_k
+					jaw = 0.75 * ease_k
+					pos.z = -0.35 * ease_k
+				"tail":  # dreht die Hüfte ein
+					tail = 1.25 * ease_k
+					rot.y = -0.35 * ease_k
+				"charge":  # duckt sich, scharrt
+					pos = Vector3(0, -0.12, -0.75 * ease_k)
+					rot.x = 0.14 * ease_k
+					head = Vector3(0.28 * ease_k, 0, 0)
+					r.legs[1].rotation.x = sin(now * 16.0) * 0.5
+				"beam":  # Kopf hoch, Kugel wächst
+					rot.x = -0.12 * ease_k
+					head = Vector3(-0.15 * ease_k, 0, 0)
+					jaw = 0.5 * ease_k
+					orb = 0.25 + 1.15 * k
+				"mortar":  # senkt die Front, Rohre fahren aus
+					rot.x = 0.3 * ease_k
+					pos.y = -0.1 * ease_k
+					stack = 0.6 * ease_k
+			if b.charging():  # zittert unter der Ladung
+				pos.x += sin(now * 55.0) * 0.03 * k
+		"active":
+			quick = 22.0
+			match b.attack:
+				"charge":
+					rot.x = 0.12
+					head.x = 0.25
+				"beam":
+					orb = 1.5 + 0.2 * sin(now * 40.0)
+					jaw = 0.6
+					var line: Array = b._lines()
+					if line.size() == 1:
+						rot.y = clampf(b._forward().signed_angle_to(line[0], Vector3.UP), -0.9, 0.9) * 0.55
+						head.y = rot.y * 0.6
+		"recover":
+			hit = _after(b, 0.3)
+			quick = 30.0 if hit > 0.0 else 7.0
+			match b.attack:
+				"slam":
+					rot.x = 0.16 * hit
+					pos.y = -0.22 * hit
+				"bite":
+					head = Vector3(0.22 * hit, 0, 0)
+					head_z = 1.5 + 0.9 * hit
+				"tail":
+					tail = -1.35 * hit
+					rot.y = 0.35 * hit
+				"mortar":
+					stack = -0.3 * hit
+		"down":  # liegt auf der Seite und strampelt
+			quick = 11.0
+			rot.z = 0.95 if b.timer > 0.7 else 0.95 * b.timer / 0.7
+			pos.y = -0.25
+			pos.x = -0.5
+			step = 0.35
+			r.run += delta * 7.0
+	# Zwischen den Bissen schnappt der Kopf vor, obwohl er schon wieder ausholt.
+	if b.state == "windup" and not b.fresh and b.attack == "bite" and k < 0.45:
+		head_z = 1.5 + 0.9 * (1.0 - k / 0.45)
+		quick = 30.0
+	var w := 1.0 - exp(-quick * delta)
+	b.body.position = b.body.position.lerp(pos, w)
+	b.body.rotation = b.body.rotation.lerp(rot, w)
+	r.head.rotation = r.head.rotation.lerp(head, w)
+	r.head.position.z = lerpf(r.head.position.z, head_z, w)
+	r.jaw.rotation.x = lerpf(r.jaw.rotation.x, jaw, w)
+	r.tail.rotation.y = lerpf(r.tail.rotation.y, tail, w)
+	r.saw.rotation.x += delta * (14.0 if b.attack == "tail" and b.state == "windup" else 1.5)
+	for s in r.stacks:
+		s.position.y = lerpf(s.position.y, 2.6 + stack, w)
+	r.orb.visible = orb > 0.0
+	r.orb.scale = Vector3.ONE * maxf(0.05, orb)
+	for i in 4:
+		if b.state == "windup" and b.attack == "charge" and i == 1:
+			continue
+		var phase: float = r.run + (0.0 if i in [0, 3] else PI)
+		r.legs[i].rotation.x = lerpf(r.legs[i].rotation.x, sin(phase) * step - b.body.rotation.x * 0.8, 1.0 - exp(-20.0 * delta))
+
+# ---------------------------------------------------------------- Prüfstand
+
+## Übungsgegner: Sockel mit Panzerplatte, Kabelarm und offener Stelle; der Ring oben lädt auf.
+static func _pruefstand(b: Boss) -> void:
+	var body := b.body
+	Kit.cyl(body, 1.35, 0.3, Kit.FRAME, Vector3(0, 0.15, 0), 8, 0.05)
+	Kit.cyl(body, 0.62, 2.3, Kit.STEEL, Vector3(0, 1.35, 0), 8, 0.05)
+	Kit.cyl(body, 0.68, 0.24, Kit.F10, Vector3(0, 0.9, 0), 8, 0.0)
+	b.core = Kit.cyl(body, 0.4, 0.3, Kit.ENEMY, Vector3(0, 2.65, 0), 6, 0.05, true)
+	var ring := Kit.cyl(body, 0.8, 0.26, Kit.CHROME, Vector3(0, 2.35, 0), 8, 0.05)
+	b.parts.plate.nodes = [
+		Kit.box(body, Vector3(0.35, 1.5, 1.3), Kit.F10, Vector3(1.25, 1.3, 0.1), 0.05),
+		Kit.box(body, Vector3(0.4, 0.2, 1.34), Kit.INK, Vector3(1.25, 1.3, 0.1), 0.0),
+	]
+	var arm := _joint(body, Vector3(-0.6, 1.5, 0.1))
+	var cable := Kit.cyl(arm, 0.14, 1.1, COIL, Vector3(-0.45, 0, 0), 7, 0.04)
+	cable.rotation.z = PI / 2
+	Kit.box(arm, Vector3(0.5, 0.5, 0.5), Kit.CHROME, Vector3(-1.05, 0, 0), 0.05)
+	b.parts.cable.nodes = [arm]
+	b.rig = {"glow": {"ring": [ring, b.core]}, "ring": ring, "fall": 0.0}
+
+static func _move_pruefstand(b: Boss, delta: float) -> void:
+	var tilt := 0.5 if b.state == "down" else (0.06 * sin(Time.get_ticks_msec() * 0.05) * _wind(b))
+	b.body.rotation.z = lerpf(b.body.rotation.z, tilt, 1.0 - exp(-12.0 * delta))
+	b.rig.ring.position.y = lerpf(b.rig.ring.position.y, 2.35 + 0.5 * _wind(b), 1.0 - exp(-14.0 * delta))
 
 # ---------------------------------------------------------------- Drahtmarder
 
@@ -152,13 +321,16 @@ static func _marder(b: Boss) -> void:
 		l.commit(at, mats)
 		chain.append(at)
 		at = _joint(at, Vector3(0, 0, -0.37))
-	b.rig = {"spine": spine, "head": head, "legs": legs, "scythes": scythes, "tail": chain, "run": 0.0, "yaw": b.rotation.y, "bend": 0.0}
+	b.rig = {"spine": spine, "head": head, "legs": legs, "scythes": scythes, "tail": chain, "run": 0.0, "yaw": b.rotation.y, "bend": 0.0,
+		"glow": {"legs": legs.map(func(l): return l[1]), "back": [spine[0], spine[1], spine[2]]}}
 
 static func _move_marder(b: Boss, delta: float) -> void:
 	var r: Dictionary = b.rig
 	var now := Time.get_ticks_msec() * 0.001
 	var w := 1.0 - exp(-10.0 * delta)
 	r.run += delta * (3.0 + b.pace * 1.7) if b.pace > 0.1 else 0.0
+	b.body.position.y = b.lift
+	b.body.rotation.z = lerpf(b.body.rotation.z, 1.0 if b.state == "down" and b.timer > 0.5 else 0.0, w)
 	# Der Körper biegt sich in die Kurve.
 	var turn := wrapf(b.rotation.y - r.yaw, -PI, PI) / maxf(delta, 0.001)
 	r.yaw = b.rotation.y

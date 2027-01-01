@@ -147,6 +147,8 @@ func _place_things() -> void:
 		for x in [-3.6, 3.4]:
 			solids.append({"pos": center + to_world(data.mark + Vector2(x, 0)), "r": 2.4, "mark": true})
 	var taken: Array = solids.duplicate()
+	if data.has("practice"):
+		taken.append({"pos": center + to_world(data.practice), "r": 3.0})
 	if data.has("nest"):
 		taken.append({"pos": nest_pos, "r": 3.5})
 	if data.get("entry", Vector2.ZERO) != Vector2.ZERO:

@@ -2,10 +2,10 @@ class_name Rooms
 ## Karte der festen Oberwelt. Positionen in Metern in Bildschirmrichtung
 ## (x = Osten, y = Norden). Nur die Nester sind prozedural.
 
-## at = Mitte, mark = Landmarke, nest = möglicher Nestplatz (beides relativ zur Mitte).
+## at = Mitte, mark = Landmarke, nest = möglicher Nestplatz, practice = Prüfstand (alles relativ zur Mitte).
 const WORLD := {
 	"home": {"name": "Zuhause", "biome": "home", "at": Vector2(0, 0), "radius": 14.0,
-		"ground": "d8c9a4", "patch": "c3cc9b", "sky": "9b9075", "glow": "ffd76a", "mark": Vector2(-5.5, 5.5), "solids": 2, "packs": 0},
+		"ground": "d8c9a4", "patch": "c3cc9b", "sky": "9b9075", "glow": "ffd76a", "mark": Vector2(-5.5, 5.5), "practice": Vector2(6.5, 3.0), "solids": 2, "packs": 0},
 	"field": {"name": "Schrottfeld", "biome": "scrap", "at": Vector2(6, 55), "radius": 25.0,
 		"ground": "cdb98f", "patch": "b99f78", "sky": "8f7f62", "glow": "f59a2f", "mark": Vector2(-10, 9), "solids": 5, "packs": 2},
 	"grove": {"name": "Nadelhain", "biome": "grove", "at": Vector2(66, 82), "radius": 26.0,

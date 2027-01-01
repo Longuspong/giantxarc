@@ -1,5 +1,5 @@
 extends SceneTree
-## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, marder. Alle zusammen: tests/run.sh
+## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, kampf, pruefstand, marder. Alle zusammen: tests/run.sh
 ## godot --headless --fixed-fps 60 -s tests/bot.gd -- --part=welt [--shots=<ordner>]
 ## Eigenes XDG_DATA_HOME verwenden: der Test löscht den Spielstand.
 
@@ -39,7 +39,7 @@ func _frames(n: int) -> void:
 		await physics_frame
 
 func _release() -> void:
-	for a in ["left", "right", "up", "down", "attack", "heavy"]:
+	for a in ["left", "right", "up", "down", "attack", "heavy", "skill", "dodge"]:
 		Input.action_release(a)
 
 func _steer(goal: Vector3) -> float:
@@ -107,10 +107,11 @@ func _fight() -> void:
 			for a in ["left", "right", "up", "down"]:
 				Input.action_release(a)
 		if frames % 8 == 0 and dist < 6.0:  # sonst schlägt er nur in die Luft
-			Input.action_press("heavy" if p.special_ready() else "attack")
+			Input.action_press("skill" if p.skill_ready() and p.drawn else ("heavy" if p.weapon == "sword" and frames % 64 > 24 else "attack"))
 		elif frames % 8 == 4:
 			Input.action_release("attack")
 			Input.action_release("heavy")
+			Input.action_release("skill")
 		await physics_frame
 		frames += 1
 		if not is_instance_valid(target):
@@ -150,22 +151,33 @@ func _drop(b: Boss) -> void:
 	game.world.bosses.erase(b)
 	b.queue_free()
 
+## Ein Schlag, wie ihn Player._make_hit() liefert.
+func _hit(damage: float, mix: Dictionary, more := {}) -> Dictionary:
+	return {"damage": damage, "mix": mix, "crit": false, "part": {}, "stagger": 0.0, "reach": 3.0, "arc": 120, "element": "titan"}.merged(more, true)
+
 ## Treffer mit einem Standardschlag, bis das Teil ab ist.
-func _hits_to_break(weapon: String, part: String, from: Vector3) -> int:
-	game.save.weapon = weapon
-	game._refit()
-	var b := Boss.new()
-	b.game = game
-	b.room = game.room
-	game.world.add_child(b)
-	b.set_physics_process(false)
+func _hits_to_break(mix: Dictionary, part: String, from: Vector3) -> int:
+	var b := _dummy()
+	b.position = Vector3.ZERO
 	b.hp = 1e9
 	var hits := 0
 	while not b.broken(part) and hits < 500:
-		b.take_hit(from, -from.normalized(), 2.8, 60.0, 14.0, 1.2, 0.0)
+		b.take_hit(from, -from.normalized(), _hit(60.0, mix, {"arc": 60}))
 		hits += 1
-	b.queue_free()
+	_drop(b)
 	return hits
+
+func _press(key: String, frames := 2) -> void:
+	Input.action_press(key)
+	await _frames(frames)
+	Input.action_release(key)
+
+## Wartet, bis die Figur wieder frei ist.
+func _ready_again(limit := 120) -> void:
+	for i in limit:
+		if game.player.state == "idle" and Engine.time_scale == 1.0:
+			return
+		await physics_frame
 
 func _run() -> void:
 	DirAccess.remove_absolute("user://save2.json")
@@ -185,6 +197,8 @@ func _run() -> void:
 		"basis": await _part_basis(w)
 		"zwei": await _part_zwei(w)
 		"waffen": await _part_waffen(w)
+		"kampf": await _part_kampf(w)
+		"pruefstand": await _part_pruefstand(w)
 		"marder": await _part_marder(w)
 	print("Teil %s: %s" % [part, "FEHLER" if failed else "bestanden"])
 	quit(1 if failed else 0)
@@ -321,6 +335,8 @@ func _part_basis(w: World) -> void:
 	_set_giant("field")
 	await _go(w.rooms.field)
 	await _shot("auftrag")
+	await _press("holster")
+	await _frames(40)
 	Input.action_press("heavy")
 	await _frames(130)
 	await _shot("geladen")
@@ -346,34 +362,14 @@ func _part_basis(w: World) -> void:
 	w.add_child(alpha)
 	alpha.set_physics_process(false)
 	alpha._break("head", true)
-	alpha.take_hit(Vector3(0, 0, 4.5), Vector3(0, 0, -1), 2.8, 120.0, 40.0, 1.0, 0.0)
-	_check("Alpha-Dorn treffbar", alpha.parts.spike.hp < 450.0)
+	alpha.take_hit(Vector3(0, 0, 4.5), Vector3(0, 0, -1), _hit(40.0, Weapons.BREAK))
+	_check("Alpha-Dorn treffbar", alpha.parts.spike.hp < alpha.parts.spike.full)
 	alpha.queue_free()
-	# Spezialisierung: die falsche Waffe schafft es auch, braucht aber viel länger.
-	var ram := [_hits_to_break("blades", "head", Vector3(0, 0, 5)), _hits_to_break("hammer", "head", Vector3(0, 0, 5))]
-	var tail := [_hits_to_break("blades", "tail", Vector3(0, 0, -5)), _hits_to_break("hammer", "tail", Vector3(0, 0, -5))]
-	print("  Treffer Rammschild Klingen/Hammer %s, Schwanzsäge %s" % [ram, tail])
-	_check("Hammer bricht, Klingen trennen", ram[0] > ram[1] * 4 and ram[0] < 500 and tail[1] > tail[0] * 4 and tail[1] < 500)
-
-	# Offene Stelle: mehr Schaden, auch wenn daneben noch ein heiles Teil in Reichweite ist.
-	var target := Boss.new()
-	target.game = game
-	target.room = game.room
-	target.alpha = true
-	w.add_child(target)
-	target.set_physics_process(false)
-	var strike := func(from: Vector3) -> float:
-		var before: float = target.hp
-		target.take_hit(from, -from.normalized(), 3.0, 120.0, 100.0, 0.01, 0.0)
-		return before - target.hp
-	var intact: float = strike.call(Vector3(0, 0, 4.6))
-	target._break("head", true)
-	var spike_hp: float = target.parts.spike.hp
-	var opened: float = strike.call(Vector3(0, 0, 4.6))
-	_check("Offene Stelle: +50 %% (%d statt %d)" % [opened, intact], is_equal_approx(opened, intact * 1.5))
-	_check("Dorn dahinter bekommt trotzdem Schaden", target.parts.spike.hp < spike_hp)
-	_check("Heile Seite ohne Bonus", is_equal_approx(strike.call(Vector3(4.6, 0, 0.3)), intact))
-	target.queue_free()
+	# Die falsche Schadensart schafft es auch, braucht aber viel länger.
+	var ram := [_hits_to_break(Weapons.SLASH, "head", Vector3(0, 0, 5)), _hits_to_break(Weapons.BREAK, "head", Vector3(0, 0, 5))]
+	var tail := [_hits_to_break(Weapons.SLASH, "tail", Vector3(0, 0, -5)), _hits_to_break(Weapons.BREAK, "tail", Vector3(0, 0, -5))]
+	print("  Treffer Rammschild Schnitt/Bruch %s, Schwanzsäge %s" % [ram, tail])
+	_check("Bruch bricht, Schnitt trennt", ram[0] > ram[1] * 3 and ram[0] < 500 and tail[1] > tail[0] * 3 and tail[1] < 500)
 
 	# Auftrag mit Etappen: falsche Ereignisse zählen nicht, die Reihenfolge gilt.
 	Orders.DEFS["test"] = {"name": "Test", "credits": 5, "steps": [
@@ -427,126 +423,387 @@ func _part_zwei(w: World) -> void:
 	var ram: Boss = w.bosses.filter(func(b): return b.id == "rammbock")[0]
 	ram.notice()
 	_check("Anzeige zeigt den Kämpfenden", game.boss == ram)
-	ram.take_hit(ram.position, Vector3(0, 0, 1), 9.0, 360.0, 99999.0, 0.0, 0.0)
+	ram.take_hit(ram.position, Vector3(0, 0, 1), _hit(99999.0, Weapons.CORE, {"arc": 360}))
 	_check("Nur einer fällt", w.giants.rammbock.dead > 0.0 and w.giants.marder.dead <= 0.0)
 	await _frames(60 * 10)
 	_check("Wrack verschwindet, Gast bleibt", w.bosses.size() == 1 and w.bosses[0].id == "marder")
 
-## Waffen, Impuls, Overclock und Pylonen.
+## Schlagfolgen, Abbrechen, Dash, Rolle, Haltungen, Waffe ziehen und wegstecken.
 func _part_waffen(w: World) -> void:
 	_set_giant("pipes")
 	await _go(w.rooms.field)
 	await _fight()
 	await _walk(w.rooms.field.center, 1.0)
+	await _ready_again()
 	var p: Player = game.player
+	_check("Der erste Schlag zieht die Waffe", p.drawn)
 
 	# Kritisch: nur Waffen mit Grundchance, genau doppelter Schaden.
 	_check("Nur Doppelklingen haben Grundchance", Weapons.DEFS.blades.crit > 0.0 and Weapons.DEFS.sword.crit == 0.0 and Weapons.DEFS.hammer.crit == 0.0)
-	var dealt := {}
-	var b := _dummy()
-	b.hp = 1e9
-	for part in b.parts.values():
-		part.hp = 1e9
-	b.position = p.position + Vector3(0, 0, 3.0)
+	var share := [0, 0]
+	for i in 8000:
+		p.overdrive = 1e6 if i % 2 else 0.0
+		share[i % 2] += int(p._make_hit(Weapons.LIGHT.blades[0]).crit)
 	p.overdrive = 0.0
-	p.facing = Vector3(0, 0, 1)
-	p.attack = Weapons.LIGHT.blades[0]
-	for i in 4000:
-		var before: float = b.hp
-		b.stagger = 0.0
-		p._resolve_attack()
-		var d := roundi(before - b.hp)
-		dealt[d] = dealt.get(d, 0) + 1
-	print("  Schaden je Treffer: ", dealt)
-	_check("Krit macht doppelten Schaden, etwa jeder 5. Treffer", dealt.size() == 2 and dealt.has(8) and dealt.has(16) and absf(dealt[16] / 4000.0 - 0.2) < 0.03)
-	dealt.clear()
-	p.overdrive = 1e6
-	for i in 4000:
-		var before: float = b.hp
-		b.stagger = 0.0
-		p._resolve_attack()
-		dealt[before - b.hp > 15.0] = dealt.get(before - b.hp > 15.0, 0) + 1
-	_check("Überladen: etwa jeder 2. Treffer kritisch", absf(dealt[true] / 4000.0 - 0.5) < 0.04)
-	_drop(b)
-	Engine.time_scale = 1.0
+	_check("Krit etwa jeder 5. Treffer, überladen jeder 2. %s" % [share], absf(share[0] / 4000.0 - 0.2) < 0.03 and absf(share[1] / 4000.0 - 0.5) < 0.04)
 
-	# Drehsprung: rundum, zwei Treffer.
+	# Wegstecken: gehalten nach dem Ausweichen, dann rennen; der Knopf zieht wieder.
 	game._pick_weapon("blades")
 	game.close_home()
 	p = game.player
-	var behind := _dummy()
-	behind.position = p.position - p.facing * 4.0
-	game.using_pad = false
-	Input.action_press("heavy")
-	await _frames(2)
-	Input.action_release("heavy")
+	p.drawn = true
+	game.using_pad = true
+	_steer(p.position + Vector3(0, 0, -50))
+	Input.action_press("dodge")
+	await _frames(20)
+	_check("Ausweichen sofort beim Drücken", p.hits == 0 and p.stamina < 100.0)
+	await _frames(70)
+	_check("Halten steckt die Waffe weg und rennt", not p.drawn and p.sprinting)
+	var at := p.position
+	await _frames(30)
+	var fast: float = p.position.distance_to(at) / 0.5
+	_release()
+	await _frames(20)
+	await _shot("weggesteckt")
+	await _press("heavy")
+	_check("Weggesteckt kein schwerer Schlag", p.state == "idle")
+	await _press("holster")
 	await _frames(40)
-	_check("Drehsprung trifft zweimal auch hinten", behind.hits == 2)
-	_drop(behind)
+	_check("Der kleine Knopf zieht die Waffe", p.drawn and p.state == "idle")
+	_steer(p.position + Vector3(0, 0, 50))
+	at = p.position
+	await _frames(30)
+	var slow: float = p.position.distance_to(at) / 0.5
+	_release()
+	_check("Gezogen langsamer (%.1f statt %.1f m/s)" % [slow, fast], slow < 6.6 and fast > 9.0)
 
-	# Schwert: gemischte Kombo zählt gemeinsam weiter, Wechsel füllt doppelt.
+	# Schnitt-Dash: durch den Gegner hindurch, Schnittschaden, der zweite ist frei, kein dritter.
+	game.using_pad = false
+	p.position = w.rooms.field.center + Vector3(0, 0, 3.4)
+	p.facing = Vector3(0, 0, -1)
+	p.stamina = 100.0
+	var target := _dummy()
+	target.position = w.rooms.field.center
+	target.rotation.y = 0.0
+	await _press("dodge")
+	await _frames(4)
+	await _shot("dash")
+	_check("Dash schützt nicht", p.invuln <= 0.0)
+	await _frames(24)
+	_check("Dash trifft einmal und geht hindurch", target.hits == 1 and p.position.z < target.position.z and p.dash_free > 0.0)
+	_check("Dash trennt: Schwanzsäge getroffen", target.parts.tail.hp < target.parts.tail.full)
+	var energy := p.stamina
+	p.dodge_dir = Vector3.ZERO
+	p.facing = Vector3(0, 0, 1)
+	await _press("dodge")
+	await _frames(2)
+	_check("Zweiter Dash ist kostenlos", p.stamina >= energy and p.dodge.length == 3.7)
+	await _frames(30)
+	_check("Zweiter Dash trifft, danach kein freier mehr", target.hits == 2 and p.dash_free <= 0.0)
+	# Aus dem Dash in den Scherenschnitt, jeder Klingenschlag ist abbrechbar.
+	p.stamina = 100.0
+	await _press("dodge")
+	await _press("attack")
+	for i in 40:
+		if p.state == "attack":
+			break
+		await physics_frame
+	_check("Dash, leicht = Scherenschnitt", p.attack.get("pose", "") == "scissor")
+	await _press("dodge")
+	_check("Klingen brechen jederzeit ab", p.state == "dodge")
+	_drop(target)
+	await _ready_again()
+
+	# Schwert: Folgen, Abbrechen nur bei leichten Schlägen, Rolle mit Anschluss.
 	game._pick_weapon("sword")
 	game.close_home()
 	p = game.player
-	game.using_pad = true
-	var target := _dummy()
+	p.drawn = true
+	p.position = w.rooms.field.center
+	target = _dummy()
 	target.position = p.position + Vector3(0, 0, 4.0)
-	var poses := []
-	for key in ["attack", "attack", "heavy"]:
-		Input.action_press(key)
-		var landed: int = p.hits
-		await _frames(2)
-		Input.action_release(key)
-		for i in 90:
-			await physics_frame
-			if p.hits > landed:
-				break
-		poses.append([p.attack.pose, p.attack.damage])
-	_check("Leicht, leicht, schwer = dritter Hieb", poses[2] == ["chop", 84])
-	_check("Wechsel füllt die Leiste doppelt (%.0f)" % p.meter, is_equal_approx(p.meter, 10.0))
-	await _frames(60)
+	game.using_pad = true
+	var run := func(keys: Array) -> Array:
+		await _ready_again()
+		p.combo_window = 0.0
+		var poses := []
+		for key in keys:
+			var before: int = p.chain
+			Input.action_press(key)
+			await _frames(2)
+			Input.action_release(key)
+			for i in 90:
+				if p.chain != before and p.state == "attack" and p.attack_done:
+					break
+				await physics_frame
+			poses.append(p.attack.pose)
+		return poses
+	var folge: Array = await run.call(["attack", "attack", "attack"])
+	_check("A A A %s" % [folge], folge == ["saber_r", "saber_l", "stab"])
+	folge = await run.call(["heavy", "heavy", "heavy"])
+	_check("S S S %s" % [folge], folge == ["chop", "sweep", "leap"])
+	folge = await run.call(["attack", "attack", "heavy"])
+	_check("A A S endet im Aufwärtshieb %s" % [folge], folge[2] == "rise")
+	folge = await run.call(["heavy", "attack", "attack"])
+	_check("S A hält die Kombo am Laufen %s" % [folge], folge == ["chop", "saber_l", "saber_l"])
+	_check("Treffer machen wütend (%.0f)" % p.meter, p.meter > 30.0)
+	await _ready_again()
+	p.stamina = 100.0
+	await _press("heavy", 3)
+	await _press("dodge", 3)
+	_check("Schwerer Hieb nicht abbrechbar", p.state == "attack")
+	for i in 60:
+		if p.state == "dodge":
+			break
+		await physics_frame
+	_check("Danach geht die gemerkte Rolle", p.state == "dodge" and p.invuln > 0.0)
+	await _press("attack")
+	for i in 40:
+		if p.state == "attack":
+			break
+		await physics_frame
+	_check("Rolle, leicht = Ausfallstoß mit Kernschaden", p.state == "attack" and p.attack.mix == Weapons.CORE)
+	await _ready_again()
+	await _press("dodge")
+	await _press("heavy")
+	await _frames(26)
+	_check("Rolle, schwer = Rollhieb", p.state == "attack" and p.attack.damage == Weapons.LINKS.rollcut.damage)
+
+	# Haltungen.
+	await _ready_again()
+	p.meter = 50.0
+	await _press("skill")
+	_check("Ohne volle Wut keine Haltung", p.stance_pick <= 0.0)
 	p.meter = 100.0
+	await _press("skill")
+	_check("Haltung wird gewählt", p.stance_pick > 1.5 and p.meter == 100.0)
+	await _shot("haltung_waehlen")
+	await _press("heavy")
+	_check("F, schwer = Rupture", p.stance.get("id", "") == "rupture" and p.meter == 0.0 and p.state == "idle")
+	target.position = p.position + Vector3(0, 0, 8.5)
 	target.hits = 0
-	p.position = w.rooms.field.center + Vector3(-5, 0, 0)
-	p.facing = Vector3(1, 0, 0)
-	target.position = p.position + p.facing * 11.0
+	target.hp = target.max_hp
 	game.using_pad = false
-	var life: float = target.hp
-	# Maus zeigt ins Leere: Richtung von Hand setzen.
-	p._use_special()
-	_check("Leiste ist verbraucht", p.meter == 0.0 and p.attack.pose == "wave")
+	p.facing = Vector3(0, 0, 1)
+	game.cam_focus = p.position
+	p.attack = Weapons.HEAVY.sword[0]
+	p.last_kind = "heavy"
+	p._resolve_attack()
+	await _frames(8)
+	await _shot("welle")
 	await _frames(40)
-	for i in 3:
-		await _shot("welle%d" % i)
-		await _frames(3)
-	await _frames(40)
-	_check("Druckwelle trifft auf Entfernung, genau einmal", target.hits == 1 and is_equal_approx(life - target.hp, 260.0))
-	_check("Verwundbar für 30 s", is_equal_approx(target.exposed, 30.0))
-	life = target.hp
-	target.take_hit(target.position + Vector3(4.6, 0, 0.3), Vector3(-1, 0, 0), 3.0, 120.0, 100.0, 0.01, 0.0)
-	_check("Verwundbar: 20 % mehr Schaden", is_equal_approx(life - target.hp, 120.0))
+	_check("Energiewelle trifft auf Entfernung genau einmal", target.hits == 1)
+	p.stance_time = 0.01
+	await _frames(3)
+	_check("Haltung endet", p.stance.is_empty())
+	p.stance = Weapons.STANCES.skill
+	var mix: Dictionary = p._mix({"mix": Weapons.BREAK})
+	_check("Energy: zur Hälfte Kern", is_equal_approx(mix.core, 0.5) and is_equal_approx(mix["break"], 0.5))
+	p.stance = {}
+	p.meter = 60.0
+	p.calm = 0.0
+	await _frames(60 * 3)
+	_check("Wut hält im Kampf", p.meter == 60.0)
+	await _frames(60 * 3)
+	_check("Ohne Treffer sinkt sie", p.meter < 55.0 and p.meter > 40.0)
 	_drop(target)
 
-	# Impuls: immer ein Zeitfenster, am längsten nach einer schweren Fähigkeit.
-	var windows := {}
-	for id in ["", "slam", "charge"]:
-		var g := _dummy()
-		g.position = p.position + Vector3(0, 0, 5)
-		g.state = "walk"
-		if id != "":
-			g.begin_attack(id)
-		g.impulse(p.position, 6.0)
-		windows[id] = g.timer
-		_check("Impuls stoppt: %s" % (id if id else "Laufen"), g.state == "down" and g.telegraphs.is_empty())
-		_drop(g)
-	_check("Schwere Unterbrechung lohnt am meisten %s" % windows, windows.charge > windows.slam and windows.slam > windows[""])
-	var dash := _dummy()
-	dash.position = p.position + Vector3(0, 0, 5)
-	dash.begin_attack("charge")
-	dash._execute()
-	dash.impulse(p.position, 6.0)
-	_check("Impuls stoppt auch den laufenden Sturm", dash.state == "down" and is_equal_approx(dash.timer, Boss.STUN_HEAVY))
-	_drop(dash)
+	# Hammer: Aufladen kostet Ausdauer, leer hält er die Stufe.
+	game._pick_weapon("hammer")
+	game.close_home()
+	p = game.player
+	p.drawn = true
+	p.stamina = 20.0
+	Input.action_press("heavy")
+	await _frames(130)
+	_check("Ohne Ausdauer bleibt die Stufe stehen", p.charge_level() == 1 and p.state == "charge")
+	Input.action_release("heavy")
+	await _ready_again()
+	p.drawn = true
+	p.stamina = 100.0
+	Input.action_press("heavy")
+	await _frames(130)
+	_check("Mit Ausdauer volle Ladung", p.charge_level() == 3)
+	Input.action_release("heavy")
+	await _ready_again()
+
+## Schaden nach Ort, Zielen, Unterbrechen, neue Angriffe, Overclock und Pylonen.
+func _part_kampf(w: World) -> void:
+	_set_giant("pipes")
+	await _go(w.rooms.field)
+	for c in game.critters.duplicate():
+		c.queue_free()
+		game.critters.erase(c)
+	await _walk(w.rooms.field.center, 1.0)
+	var p: Player = game.player
+
+	# Schadensarten nach Trefferort.
+	var b := _dummy()
+	b.position = w.rooms.field.center
+	b.rotation.y = 0.0
+	var life := func(from: Vector3, mix: Dictionary) -> int:
+		var before: float = b.hp
+		b.take_hit(b.position + from, -from.normalized(), _hit(100.0, mix))
+		return roundi(before - b.hp)
+	var front := Vector3(0, 0, 5)
+	var side := Vector3(0, 0, -4.5)   # von hinten ohne Schwanz liegt der Rumpf frei
+	b.parts.tail.offset = Vector3(0, 0, -40)
+	_check("Heiles Teil: alle 50 %", [life.call(front, Weapons.SLASH), life.call(front, Weapons.BREAK), life.call(front, Weapons.CORE)] == [50, 50, 50])
+	_check("Rumpf: 60, 60, 100 %", [life.call(side, Weapons.SLASH), life.call(side, Weapons.BREAK), life.call(side, Weapons.CORE)] == [60, 60, 100])
+	var full: float = b.hp
+	b._break("head")
+	_check("Kernschock: 5 %% Leben je Teil", is_equal_approx(full - b.hp, b.max_hp * 0.05))
+	_check("Offene Stelle: 100, 100, 200 %", [life.call(front, Weapons.SLASH), life.call(front, Weapons.BREAK), life.call(front, Weapons.CORE)] == [100, 100, 200])
+	_drop(b)
+	b = _dummy()
+	b.position = w.rooms.field.center
+	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, Weapons.BREAK))
+	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, Weapons.SLASH))
+	_check("Teil: passend 100, falsch 25 %", is_equal_approx(b.parts.head.full - b.parts.head.hp, 125.0))
+	_drop(b)
+
+	# Zielen: die Schadensart sucht ihr Teil, der Stick geht vor, die Einstellung schaltet das Nachdrehen ab.
+	b = _dummy()
+	b.position = w.rooms.field.center
+	b.rotation.y = 0.0
+	game.using_pad = true
+	p.position = b.position + Vector3(3.3, 0, 1.4)   # schräg vorn: Schild und Schulter in Reichweite
+	var angle := func(dir: Vector3, part: String) -> float: return rad_to_deg(dir.angle_to(Kit.flat(b._to_world(b.parts[part].offset) - p.position)))
+	_check("Bruch zielt auf ein Teil zum Brechen", minf(angle.call(game.aim_direction(p, "break", 3.5), "left"), angle.call(game.aim_direction(p, "break", 3.5), "head")) < 1.0)
+	b._break("head", true)
+	_check("Kern zielt auf die offene Stelle", angle.call(game.aim_direction(p, "core", 3.5), "head") < 1.0)
+	_steer(p.position + Vector3(0, 0, -20))
+	var dir: Vector3 = game.aim_direction(p, "break", 3.5)
+	_check("Stick gewinnt", dir.angle_to(Vector3(0, 0, -1)) < deg_to_rad(66))
+	game.save.settings.facing = true
+	_check("Blickrichtung: kein Nachdrehen", game.aim_direction(p, "break", 3.5).angle_to(Vector3(0, 0, -1)) < 0.05)
+	_release()
+	_check("Blickrichtung: ohne Stick bleibt der Blick", game.aim_direction(p, "break", 3.5) == Vector3.ZERO)
+	game.save.settings.facing = false
+	p.drawn = true
+	await _frames(3)
+	b._update_glow()
+	_check("Nächstes Ziel leuchtet", b.marks.has("head"))
+	await _shot("ziel_leuchtet")
+	_drop(b)
+
+	# Unterbrechen: nur sichtbar Aufgeladenes, nur mit unterbrechenden Schlägen.
+	b = _dummy()
+	b.position = p.position + Vector3(0, 0, 4.5)
+	b.rotation.y = PI
+	var heavy := _hit(10.0, Weapons.BREAK, {"reach": 6.0, "arc": 360, "interrupts": true})
+	b.notice()
+	b.begin_attack("bite")
+	b.take_hit(p.position, Vector3(0, 0, 1), heavy)
+	_check("Biss lässt sich nicht unterbrechen", b.state == "windup")
+	for id in ["charge", "beam", "mortar"]:
+		b.state = "walk"
+		b.begin_attack(id)
+		_check("%s lädt sichtbar auf, 1,3 s" % id, b.charging() and is_equal_approx(b.timer, 1.3))
+		b.timer = 0.3
+		b._update_glow()
+		Models.animate(b, 0.5)
+		await _shot("laden_" + id)
+		b.take_hit(p.position, Vector3(0, 0, 1), _hit(10.0, Weapons.SLASH, {"reach": 6.0}))
+		_check("  leichter Schlag reicht nicht", b.charging())
+		b.take_hit(p.position, Vector3(0, 0, 1), heavy)
+		_check("  schwerer Hieb wirft ihn 6 s um", b.state == "down" and is_equal_approx(b.timer, 6.0) and b.telegraphs.is_empty())
+	for i in 30:
+		Models.animate(b, 1.0 / 60.0)
+	await _shot("umgefallen")
+	b.state = "walk"
+	b.begin_attack("charge")
+	b.tried_to_interrupt(p.position)
+	b._execute()
+	b.take_hit(p.position, Vector3(0, 0, 1), heavy)
+	_check("Zu spät zählt als Versuch", b.state == "active" and game.tally.get("zu_spaet", 0) == 1)
+	b.state = "walk"
+	b.impulse(p.position, 6.0)
+	_check("Impuls ohne Aufladen: nur Wucht", b.state == "walk" and b.stagger > 50.0)
+	b.begin_attack("beam")
+	b.impulse(p.position, 6.0)
+	_check("Impuls unterbricht Aufgeladenes", b.state == "down" and is_equal_approx(b.timer, 6.0))
+	# Beim Aufladen zählt das glühende Teil als offene Stelle.
+	b.state = "walk"
+	b.begin_attack("charge")
+	var hp: float = b.hp
+	b.take_hit(p.position, Vector3(0, 0, 1), _hit(100.0, Weapons.CORE, {"reach": 6.0}))
+	_check("Glühendes Teil: 200 % Kern", roundi(hp - b.hp) == 200)
+	_drop(b)
+
+	# Strahl schwenkt von seiner rechten zur linken Seite, im Overclock auch zurück.
+	b = _dummy()
+	b.position = w.rooms.field.center
+	b.rotation.y = 0.0
+	p.position = b.position + Vector3(0, 0, -9)
+	b.begin_attack("beam")
+	b._execute()
+	var first: float = Kit.yaw(b._lines()[0])
+	b._run_active(0.6, 1.0, p)
+	await _shot("strahl")
+	b._run_active(0.5, 1.0, p)
+	var last: float = Kit.yaw(b._lines()[0])
+	_check("Strahl schwenkt rechts nach links (%.0f bis %.0f Grad)" % [rad_to_deg(first), rad_to_deg(last)], first < -0.7 and last > 0.6)
+	_check("Danach ist Schluss", b.repeats == 0)
+	b.clear_telegraphs()
+	b.overclock = true
+	b.begin_attack("beam")
+	b._execute()
+	b._run_active(1.2, 1.0, p)
+	_check("Overclock: schwenkt zurück", b.state == "active" and b.passes == 1)
+	b._run_active(1.1, 1.0, p)
+	_check("  und endet rechts", Kit.yaw(b._lines()[0]) < -0.6)
+	# Biss: schmal, im Overclock dreimal, ohne rote Fläche nach den ersten Malen.
+	b.clear_telegraphs()
+	b.state = "walk"
+	b.begin_attack("bite")
+	var bites := 0
+	while b.state == "windup" and bites < 9:
+		b._execute()
+		bites += 1
+	_check("Drei Bisse im Overclock", bites == 3)
+	b.overclock = false
+	var shown := []
+	game.save.seen.clear()
+	for i in 5:
+		b.state = "walk"
+		b.begin_attack("bite")
+		shown.append(b.telegraphs.size())
+	_check("Fläche nur die ersten drei Male %s" % [shown], shown == [1, 1, 1, 0, 0])
+	game.save.settings.areas = true
+	b.begin_attack("bite")
+	_check("Einstellung zeigt sie immer", b.telegraphs.size() == 1)
+	game.save.settings.areas = false
+	for id in ["slam", "bite", "tail"]:
+		b.state = "walk"
+		b.begin_attack(id)
+		b.timer = 0.1
+		for i in 30:
+			Models.animate(b, 1.0 / 60.0)
+		await _shot("ausholen_" + id)
+	_drop(b)
+	p.hp = p.max_hp
+
+	# Ein echter Ablauf: bei Leuchten schwer schlagen.
+	game._pick_weapon("sword")
+	game.close_home()
+	p = game.player
+	p.drawn = true
+	b = _dummy()
+	b.position = w.rooms.field.center
+	b.rotation.y = 0.0
+	p.position = b.position + Vector3(0, 0, 4.4)
+	b.notice()
+	b.begin_attack("charge")
+	b.set_physics_process(true)
+	await _frames(24)   # 0,4 s zum Reagieren
+	await _press("heavy")
+	await _frames(40)
+	_check("Schwert unterbricht nach 0,4 s Reaktion", b.state == "down" and b.verdict.begins_with("Unterbrochen"))
+	print("  ", b.verdict)
+	_drop(b)
+	await _ready_again()
+	p.hp = p.max_hp
 
 	# Overclock hört wieder auf.
 	var hot := _dummy()
@@ -643,13 +900,15 @@ func _part_marder(w: World) -> void:
 	var back := func(): return b.position - b._forward() * 8.0
 	var tries := 0
 	while not b.broken("tail") and tries < 400:
-		b.take_hit(back.call(), b._forward(), 6.0, 60.0, 14.0, 1.4, 0.0)
+		b.take_hit(back.call(), b._forward(), _hit(20.0, Weapons.SLASH, {"reach": 6.0, "arc": 60}))
 		tries += 1
 		if b.broken("tip") and not shots_taken.has("stumpf"):
 			shots_taken["stumpf"] = true
 			_check("Nach der Spitze liegt das Kabel frei", not b.covered("tail") and b.parts.tail.hp > 0.0)
 			await _shot("marder_stumpf")
 	_check("Schweif in zwei Stufen ab", b.broken("tip") and b.broken("tail") and game.save.materials.get("Peitschenspitze", 0) == 1 and game.save.materials.get("Drahtspule", 0) == 1)
+	b.notice()
+	b.hp = b.max_hp
 	_check("Wird mit jedem Teil langsamer", b._agility() < quick)
 	_check("Kein Peitschen ohne Schweif", not b._can_use("whip") and b._can_use("spin"))
 	b._break("left")
@@ -668,3 +927,58 @@ func _part_marder(w: World) -> void:
 	_check("Modul gibt auch dem Hammer Krit", is_equal_approx(s.crit, 0.1) and s.ambush == 1 and is_equal_approx(s.dodge_cost, 0.75))
 	s = Items.stats("sword", 0, ["splinter", "cell"], Items.active_combos(["splinter", "cell"]), [])
 	_check("Impuls-Kombination", s.impulse_rush == 5.0 and is_equal_approx(s.impulse_stun, 1.3))
+
+## Übungsgegner zuhause und die Einstellungen.
+func _part_pruefstand(w: World) -> void:
+	var b: Boss = null
+	for o in w.bosses:
+		b = o
+	_check("Prüfstand steht zuhause, zählt aber nicht als Kampf", b != null and b.def.has("practice") and game.boss == null and not game.fighting())
+	if b == null:
+		return
+	game.save.weapon = "sword"
+	game._refit()
+	var p: Player = game.player
+	await _walk(b._to_world(Vector3(0, 0, 3.6)), 0.5)
+	game.using_pad = true
+	p.drawn = true
+	await _frames(5)
+	await _shot("pruefstand")
+	var starts := []
+	var t := 0
+	var was := false
+	while starts.size() < 3 and t < 60 * 20:
+		await physics_frame
+		t += 1
+		if b.charging() and not was:
+			starts.append(t / 60.0)
+			if starts.size() == 2:
+				await _frames(40)
+				await _shot("pruefstand_laedt")
+				t += 40
+		was = b.charging()
+	_check("Lädt alle 5 s auf %s" % [starts], absf(starts[1] - starts[0] - 5.0) < 0.2)
+	await _frames(20)
+	await _press("heavy")
+	await _frames(40)
+	_check("Unterbrechung gelingt: " + b.verdict, b.state == "down" and b.verdict.begins_with("Unterbrochen"))
+	await _shot("pruefstand_genau")
+	while not b.charging():
+		await physics_frame
+	await _frames(64)
+	await _press("heavy")
+	await _frames(30)
+	_check("Zu spät wird gemeldet", b.verdict == "Zu spät")
+	# Teile gehen kaputt und wachsen nach, er selbst nicht.
+	b.take_hit(b._to_world(Vector3(3, 0, 0)), Vector3(-1, 0, 0).rotated(Vector3.UP, b.rotation.y), _hit(9000.0, Weapons.BREAK))
+	_check("Platte bricht, Leben bleibt", b.broken("plate") and b.hp == b.max_hp and game.save.materials.is_empty())
+	_check("Anzeige je Art %s" % [b.readout()], b.readout()["break"] > 100.0)
+	await _frames(60 * 7)
+	_check("Platte wächst nach", not b.broken("plate") and not b.spots.has("plate"))
+	# Einstellungen aus der Pause und wieder zurück.
+	game.pause()
+	game.open_settings(game._pause_menu)
+	await _shot("einstellungen")
+	game._flip_setting("facing", game._pause_menu)
+	_check("Einstellung gemerkt", game.save.settings.facing and JSON.parse_string(FileAccess.get_file_as_string("user://save2.json")).settings.facing)
+	game.resume()
