@@ -10,6 +10,8 @@ const FALL := 6.0         # so lange liegt er nach einer Unterbrechung
 const AIM_RANGE := 7.5    # bis hier dreht sich ein Schlag zu ihm
 const TEACH := 3          # so oft zeigt ein neuer Angriff noch seine Fläche
 const TOO_SOON := 0.4     # so lange nach Beginn des Aufladens zählt noch kein Schlag: nur gezieltes Unterbrechen
+## Leichte Giants (mit "hop") straucheln nach Treffern ab so viel Wucht: kurz langsamer, kein Wegspringen.
+const REEL := {"from": 45.0, "time": 2.2, "slow": 0.45}
 const ALONE := 0.8          # so viel näher als alles andere steht ein Teil allein im Weg
 const TRACE := 3          # alle so viele Bilder folgen die Umrisse der Pose
 
@@ -42,6 +44,7 @@ var ready_shown := false   # das Zeichen zum Unterbrechen war schon da
 var dazed := false         # Betäubung voll, fällt aber erst nach dem laufenden Angriff
 var passes := 0            # Schwenks des Strahls
 var hop_wait := 2.0
+var reeling := 0.0           # strauchelt nach einem schweren Treffer
 var hop_dir := Vector3.ZERO
 var orbit_side := 1.0
 var pace := 0.0            # Lauftempo in diesem Bild, für die Bewegung des Modells
@@ -382,6 +385,10 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open or hit.crit else "%d") % maxf(1.0, dealt.by.values().max() * boost), color, 2 if hit.crit else (1 if open else 0))
 	if dealt.load > 0.0:
 		_heat_up(dealt.load * hit.get("load", 1.0) + hit.get("load_more", 0.0))
+	if push >= REEL.from and def.has("hop"):
+		if reeling <= 0.0:
+			game.popup(position, "STRAUCHELT", Kit.STEEL)
+		reeling = REEL.time
 	_add_stagger(push)
 	_check_life()
 	return true
@@ -524,9 +531,9 @@ func _charge_done() -> void:
 		if def.has("practice"):
 			game.popup(position, "ZU SPÄT", Kit.STEEL)
 
-## Impuls des Hammers: unterbricht Aufgeladenes, sonst gibt es nur viel Wucht.
-func impulse(from: Vector3, reach: float, part_damage := 0.0, longer := 1.0) -> bool:
-	if state == "dead" or Kit.flat(from - position).length() > reach + radius:
+## Die Impulswelle des Hammers kommt an: unterbricht Aufgeladenes, sonst gibt es nur viel Wucht.
+func impulse(part_damage := 0.0, longer := 1.0) -> bool:
+	if state == "dead":
 		return false
 	notice()
 	if part_damage > 0.0:
@@ -614,10 +621,29 @@ func _update_glow() -> void:
 var verdict := ""          # letztes Ergebnis beim Unterbrechen
 var noted := []            # Schaden der letzten Sekunden: [Zeit, Art, Menge]
 
+var session := {}          # laufende Messung fürs Log: Waffe, Beginn, letzter Treffer, Schaden je Art
+
 func _note(_type: String, by: Dictionary, boost: float) -> void:
 	if def.has("practice"):
+		var item: String = game.player.item
+		if session and session.waffe != item:
+			_log_session()
+		if session.is_empty():
+			session = {"waffe": item, "von": fight_time, "treffer": 0, "slash": 0.0, "break": 0.0, "core": 0.0}
+		session["bis"] = fight_time
+		session.treffer += 1
 		for t in by:
 			noted.append([fight_time, t, by[t] * boost])
+			session[t] += by[t] * boost
+
+## Nach 4 s Pause kommt die Messung ins Log: Schaden je Sekunde, damit sich Waffen vergleichen lassen.
+func _log_session() -> void:
+	var time: float = session.bis - session.von
+	if time >= 5.0:
+		var sum: float = session.slash + session["break"] + session.core
+		GameLog.add("pruefstand", {"waffe": session.waffe, "stufe": game.save.levels[session.waffe], "dauer": roundi(time), "treffer": session.treffer,
+			"je_s": roundi(sum / time), "schnitt": roundi(session.slash / time), "bruch": roundi(session["break"] / time), "kern": roundi(session.core / time)})
+	session = {}
 
 ## Schaden je Sekunde und Art über die letzten Sekunden.
 func readout() -> Dictionary:
@@ -632,6 +658,8 @@ func readout() -> Dictionary:
 ## Übungsgegner: steht still, lädt alle paar Sekunden auf, heilt sich und seine Teile.
 func _practice(delta: float) -> void:
 	fight_time += delta
+	if session and fight_time - session.bis > 4.0:
+		_log_session()
 	timer -= delta
 	match state:
 		"roam", "walk":
@@ -702,6 +730,7 @@ func _physics_process(delta: float) -> void:
 	if state != "roam":
 		fight_time += delta
 	hop_wait = max(0.0, hop_wait - delta)
+	reeling = maxf(0.0, reeling - delta)
 	if def.has("overclock"):
 		_update_overclock(delta)
 	var rate: float = def.overclock.rate if overclock else 1.0
@@ -792,7 +821,7 @@ func _update_overclock(delta: float) -> void:
 
 ## Abgetrennte Teile machen flinke Giants langsamer.
 func _agility() -> float:
-	return maxf(0.4, 1.0 - def.get("lame", 0.0) * severed)
+	return maxf(0.4, 1.0 - def.get("lame", 0.0) * severed) * (REEL.slow if reeling > 0.0 else 1.0)
 
 func _advance(speed: float, delta: float) -> void:
 	position += _forward() * speed * delta
@@ -814,7 +843,7 @@ func _prowl(to: Vector3, delta: float) -> void:
 
 ## Rückt man ihm auf die Pelle, springt er weg. Mit drei abgetrennten Teilen geht das nicht mehr.
 func _wants_hop(to: Vector3) -> bool:
-	return def.has("hop") and severed < 3 and hop_wait <= 0.0 and to.length() < def.hop.near * size and timer > 0.35
+	return def.has("hop") and severed < 3 and hop_wait <= 0.0 and reeling <= 0.0 and to.length() < def.hop.near * size and timer > 0.35
 
 func _start_hop(to: Vector3) -> void:
 	state = "hop"

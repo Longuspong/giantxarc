@@ -64,15 +64,16 @@ static var DEFS := {
 		"model": "marder", "element": "fire",
 		"color": Color("d4382a"),
 		"route": ["pipes", "crater", "wreck", "crater", "grove", "field", "basin"],
-		"hp": 11000.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
+		"hp": 10000.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
 		"speed": 6.4, "turn": 4.5, "pause": [0.9, 1.7], "keep": 3.0,
-		"stagger": 500.0,
+		"stagger": 380.0,                   # leicht gebaut: Wucht wirft ihn schneller um
 		"orbit": 6.0,                       # umkreist den Spieler in diesem Abstand
 		"hop": {"near": 4.6, "wait": 5.0},  # springt weg, wenn man ihm auf die Pelle rückt
 		"lame": 0.13,                       # je abgetrenntem Teil so viel langsamer
 		"loot": {"Schrott": 5, "Feuer-Systemkern": 1}, "credits": 25,
 		"parts": {
-			"mask": {"name": "Maske", "kind": "break", "offset": Vector3(0, 0, 2.3), "hp": 950.0, "drop": "Maskensplitter"},
+			"mask": {"name": "Maske", "kind": "break", "offset": Vector3(0, 0, 2.3), "hp": 800.0, "drop": "Panzersplitter"},
+			"crest": {"name": "Rückenkamm", "kind": "break", "offset": Vector3(0, 0, -0.3), "hp": 700.0, "drop": "Panzersplitter"},
 			"left": {"name": "Sichel links", "kind": "sever", "offset": Vector3(1.5, 0, 0.9), "hp": 800.0, "drop": "Sichelklinge"},
 			"right": {"name": "Sichel rechts", "kind": "sever", "offset": Vector3(-1.5, 0, 0.9), "hp": 800.0, "drop": "Sichelklinge"},
 			"tip": {"name": "Schweifspitze", "kind": "sever", "offset": Vector3(0, 0, -4.0), "hp": 650.0, "drop": "Peitschenspitze"},

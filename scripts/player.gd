@@ -623,16 +623,13 @@ func _take_stance(key: String) -> void:
 	GameLog.add("haltung", {"id": stance.id})
 
 func _fire_impulse() -> void:
-	var i: Dictionary = Weapons.IMPULSE
-	module_cd = i.cooldown * stats.impulse_cd
-	game.ring(position, i.range, Kit.SHIELD)
+	module_cd = Weapons.IMPULSE.cooldown * stats.impulse_cd
 	game.shake(0.3)
 	game.count("impuls")
-	for c in game.critters.duplicate():
-		c.take_hit(position, facing, {"damage": 30.0, "reach": i.range, "arc": 360})
-	for b in game.world.bosses:
-		if b.impulse(position, i.range, stats.impulse_part, stats.impulse_stun):
-			rush = stats.impulse_rush
+	var wave := Impulse.new()
+	wave.game = game
+	wave.position = position
+	game.world.add_child(wave)
 
 func damage(amount: float, from: Vector3, source := "", burns := 0.0) -> void:
 	if state == "dodge" and invuln > 0.0:

@@ -20,7 +20,7 @@ const WEAPONS := {
 	"blades_fire": {"class": "blades", "name": "Kabelbrand-Klingen", "element": "fire", "bars": [2, 1, 5, 2, 5], "load": 3.0,
 		"boost": {"speed": 1.15, "crit": 0.0, "share": 0.6, "name": "ENTZÜNDEN", "text": "ENTZÜNDET!"},
 		"desc": "Aus Sicheln des Drahtmarders. Jeder Dash-Treffer heizt dreifach ein.\nFähigkeit: Entzünden, 8 s lang ist der meiste Schaden Feuer.",
-		"cost": {"Sichelklinge": 6, "Kristall": 10, "Feuer-Systemkern": 5, "Maskensplitter": 2, "Credits": 60},
+		"cost": {"Sichelklinge": 6, "Kristall": 10, "Feuer-Systemkern": 5, "Panzersplitter": 2, "Credits": 60},
 		"up": [{}, {"Alpha-Systemkern": 3, "Sichelklinge": 4, "Kristall": 10}]},
 	"axe_fire": {"class": "axe", "name": "Kabelbrand-Axt", "element": "fire", "bars": [5, 1, 3, 4, 2], "load": 400.0,
 		"desc": "Zwei Sicheln an glühendem Kabel. Ein Konter heizt dem Giant schlagartig ein.\nFähigkeit: Vergeltung, drehend vorwärts, und fast alles davon ist Feuer.",
@@ -53,7 +53,7 @@ const SETS := {
 		"two": {"text": "Ausweichen kostet 25 % weniger Ausdauer", "effect": {"dodge_cost": 0.75}},
 		"four": {"text": "Perfektes Ausweichen füllt ein Drittel der Waffenleiste", "effect": {"perfect": 0.34}},
 		"pieces": {
-			"head": {"name": "Kabelmaske", "cost": {"Maskensplitter": 3, "Sichelklinge": 3, "Kristall": 8, "Schrott": 6, "Credits": 35}},
+			"head": {"name": "Kabelmaske", "cost": {"Panzersplitter": 3, "Sichelklinge": 3, "Kristall": 8, "Schrott": 6, "Credits": 35}},
 			"chest": {"name": "Kabelharnisch", "cost": {"Sichelklinge": 5, "Drahtspule": 3, "Kristall": 10, "Schrott": 8, "Credits": 40}},
 			"legs": {"name": "Kabelschienen", "cost": {"Drahtspule": 4, "Peitschenspitze": 3, "Kristall": 8, "Legierung": 5, "Credits": 35}},
 			"feet": {"name": "Kabelläufer", "cost": {"Peitschenspitze": 3, "Sichelklinge": 3, "Kristall": 6, "Schrott": 6, "Credits": 30}}}},
@@ -69,7 +69,7 @@ const RECIPES := {
 	"sickle": {"name": "Sichelschliff", "type": "module", "cost": {"Sichelklinge": 2}, "desc": "+10 % Chance auf kritische Treffer", "effect": {"crit": 0.1}},
 	"whip": {"name": "Peitschenfeder", "type": "module", "cost": {"Peitschenspitze": 1, "Schrott": 2}, "desc": "Ausweichen kostet weniger", "effect": {"dodge_cost": 0.75}},
 	"coil": {"name": "Drahtwicklung", "type": "module", "cost": {"Drahtspule": 1, "Schrott": 2}, "desc": "Waffenleiste lädt schneller", "effect": {"meter": 1.25}},
-	"splinter": {"name": "Splitterspule", "type": "module", "cost": {"Maskensplitter": 1, "Schrott": 2}, "desc": "Hammer: nach dem Impuls liegt der Giant länger", "effect": {"impulse_stun": 1.3}},
+	"splinter": {"name": "Splitterspule", "type": "module", "cost": {"Panzersplitter": 1, "Schrott": 2}, "desc": "Hammer: nach dem Impuls liegt der Giant länger", "effect": {"impulse_stun": 1.3}},
 	"runner": {"name": "Läuferkern", "type": "module", "cost": {"Feuer-Systemkern": 1, "Schrott": 3}, "desc": "Läuft schneller", "effect": {"move": 1.08}},
 }
 
@@ -161,6 +161,8 @@ static func stats(weapon: String, level: int, mods: Array, combos: Array, pieces
 
 static func active_combos(mods: Array) -> Array:
 	return COMBOS.keys().filter(func(c): return COMBOS[c].needs.all(func(m): return m in mods))
+
+const RENAMED := {"Maskensplitter": "Panzersplitter"}  # seit 0.7.3
 
 ## Spielstände vor 0.7.2: Aufwertungen mit Schrott werden zu Stufen, alte Kerne zu Systemkernen, der Rammpanzer zum Harnisch.
 static func convert(save: Dictionary) -> void:

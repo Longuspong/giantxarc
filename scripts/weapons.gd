@@ -164,7 +164,7 @@ const HAMMER_CHARGE := [
 	{"windup": 0.2, "recover": 0.65, "damage": 182, "mix": SMASH, "stagger": 90, "range": 3.4, "arc": 150, "lunge": 1.0, "pose": "hammer", "interrupts": true, "aim": 0.0},
 	{"windup": 0.2, "recover": 0.8, "damage": 276, "mix": SMASH, "stagger": 140, "range": 3.8, "arc": 360, "lunge": 1.2, "pose": "hammer", "interrupts": true, "aim": 0.0},
 ]
-const IMPULSE := {"cooldown": 18.0, "range": 6.0, "stagger": 90.0}
+const IMPULSE := {"cooldown": 18.0, "range": 7.0, "speed": 20.0, "stagger": 90.0}  # Welle, siehe impulse.gd
 
 ## Kombo-Tabelle (Pause und Werkbank): [Eingabe, was passiert, Schadensart].
 ## L = SCHLAG, S = SCHWER, D = Ausweichen, F = Fähigkeit.
@@ -193,7 +193,7 @@ const GUIDE := {
 		["S halten, loslassen", "Drei Ladestufen, unterbricht. Geht genau dahin, wohin du drückst", "break"],
 		["", "Ab Stufe 2 zündet eine Patrone: +50 % Schaden.\nIst die Ausdauer leer, schlägt er von selbst zu.", ""],
 		["D", "Kurzer Sprung mit Schutz", ""],
-		["F", "Impuls: unterbricht alles Aufgeladene im Umkreis", ""],
+		["F", "Impuls: Die Welle unterbricht Aufgeladenes, sobald sie es erreicht", ""],
 	],
 	"axe": [
 		["L L L L", "Überkopf, zwei Drehschläge, Aufwärtsschnitt", "slash"],

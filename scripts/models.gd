@@ -244,12 +244,19 @@ static func _marder(b: Boss) -> void:
 			for r in 2:
 				l.cyl(0.36, 0.36, 0.1, COIL, Vector3(0, 0, -0.52 - r * 0.13), Vector3(PI / 2, 0, 0), 9)
 			l.glow.cyl(0.33, 0.33, 0.06, EMBER, Vector3(0, 0, -0.585), 9, Vector3(PI / 2, 0, 0))
-		# Rückenkamm, wird nach hinten kleiner.
-		l.prism([Vector2(0.32, 0.3), Vector2(-0.1, 0.36), Vector2(-0.55, [0.95, 0.8, 0.62][k]), Vector2(-0.38, 0.3)], 0.09, Kit.CHROME)
 		for s in [-1.0, 1.0]:
 			l.light(Vector3(0.04, 0.06, 0.7), Vector3(s * w * 0.5, 0.03, 0), EMBER)
 		l.commit(n, mats)
 		spine.append(n)
+		# Rückenkamm: Panzerplatten, werden nach hinten kleiner und brechen zusammen ab.
+		var fin := _joint(n, Vector3.ZERO)
+		l = Monarc.Limb.new()
+		var tall: float = [1.0, 0.86, 0.66][k]
+		l.prism([Vector2(0.36, 0.3), Vector2(-0.1, 0.4), Vector2(-0.58, tall), Vector2(-0.42, 0.3)], 0.1, Kit.CHROME)
+		for s in [-1.0, 1.0]:
+			l.plate(Vector2(0.14, 0.62), Vector2(0.08, 0.36), 0.16, Kit.F10 if k == 1 else Kit.CHROME, Vector3(s * 0.26, 0.38, -0.12), Vector3(0.1, 0, s * 0.5))
+		l.commit(fin, mats)
+		b.parts.crest.nodes.append(fin)
 	b.core = Kit.cyl(spine[1], 0.27, 0.16, Kit.ENEMY, Vector3(0, 0.4, 0.22), 6, 0.04, true)
 
 	# Kopf unter der Maske: dunkel, schmaler Kiefer, zwei Augen.

@@ -350,7 +350,7 @@ func open_home() -> void:
 		_button(right, "Einführung überspringen", _end_lessons.bind(true), 360)
 	_button(right, "Kombos und Farben", open_guide.bind(player.weapon, open_home), 360)
 	_button(right, "Einstellungen", open_settings.bind(open_home), 360)
-	_button(right, "Log kopieren", _copy_log, 360)
+	_button(right, "Log kopieren", open_log.bind(open_home), 360)
 	_button(right, "Schließen", close_home, 360)
 
 func open_forge() -> void:
@@ -520,10 +520,16 @@ func _accept_order(id: String) -> void:
 	GameLog.add("auftrag", {"auftrag": id})
 	open_home()
 
-func _copy_log() -> void:
-	DisplayServer.clipboard_set(GameLog.export_text())
-	popup(player.position, "Log kopiert", Kit.F10)
-	close_home()
+## Log kopieren und danach auf Wunsch leeren, damit beim nächsten Mal nur Neues drinsteht.
+func open_log(back: Callable) -> void:
+	var text := GameLog.export_text()
+	DisplayServer.clipboard_set(text)
+	var box := _panel("LOG KOPIERT", "%d Zeilen liegen in der Zwischenablage.\nErst einfügen und abschicken, dann löschen." % (text.count("\n") - 1))
+	_button(box, "Bisheriges Log löschen", func():
+		GameLog.clear({"waffe": save.weapon, "stufe": save.levels[save.weapon]})
+		var done := _panel("LOG GELÖSCHT", "Ab jetzt wird neu aufgezeichnet.")
+		_button(done, "Zurück", back), 420)
+	_button(box, "Behalten", back, 420)
 
 func _panel(title: String, text: String) -> VBoxContainer:
 	if menu:
@@ -577,8 +583,11 @@ func _load_save() -> void:
 		if not data.has("format"):
 			Items.convert(save)
 			save.tutorial = save.visited.size() > 1
-		for k in save.materials:
+		for k in save.materials.keys():
 			save.materials[k] = int(save.materials[k])
+			if Items.RENAMED.has(k):
+				save.materials[Items.RENAMED[k]] = int(save.materials.get(Items.RENAMED[k], 0)) + save.materials[k]
+				save.materials.erase(k)
 		for k in save.levels:
 			save.levels[k] = int(save.levels[k])
 		save.credits = int(save.credits)
@@ -602,7 +611,7 @@ func pause() -> void:
 func _pause_menu() -> void:
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
-	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
+	_button(box, "Log kopieren", open_log.bind(_pause_menu))
 	_button(box, "Kombos und Farben", open_guide.bind(player.weapon, _pause_menu))
 	_button(box, "Einstellungen", open_settings.bind(_pause_menu))
 	_button(box, "Heimkehren", travel_home)

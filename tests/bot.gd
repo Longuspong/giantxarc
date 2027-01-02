@@ -390,6 +390,8 @@ func _part_basis(w: World) -> void:
 	_check("Auftrag: erfüllt", game.order.is_empty() and game.save.credits == purse + 5)
 	Orders.DEFS.erase("test")
 	_check("Log hat Einträge", GameLog.export_text().contains("kombi_entdeckt"))
+	GameLog.clear({"waffe": "sword"})
+	_check("Log löschen: nur noch eine Startzeile", GameLog.export_text().count("\n") == 2 and GameLog.export_text().contains('"neu":true'))
 
 ## Zwei Giants wandern lange durch dieselbe Welt, ohne sich je einen Raum zu teilen.
 func _part_zwei(w: World) -> void:
@@ -791,11 +793,11 @@ func _part_kampf(w: World) -> void:
 	b.take_hit(p.position, Vector3(0, 0, 1), heavy)
 	_check("Zu spät zählt als Versuch", b.state == "active" and game.tally.get("zu_spaet", 0) == 1)
 	b.state = "walk"
-	b.impulse(p.position, 6.0)
+	b.impulse()
 	_check("Impuls ohne Aufladen: nur Wucht", b.state == "walk" and b.stagger > 50.0)
 	b.begin_attack("beam")
 	b.timer = 0.5
-	b.impulse(p.position, 6.0)
+	b.impulse()
 	_check("Impuls unterbricht Aufgeladenes", b.state == "down" and is_equal_approx(b.timer, 6.0))
 	# Beim Aufladen zählt das glühende Teil als offene Stelle.
 	b.state = "walk"
@@ -1184,7 +1186,7 @@ func _part_schmiede(w: World) -> void:
 	await _frames(6)
 	await _shot("schmiede_gemerkt")
 	_check("Ohne Material kein Bau", not game.can_pay(Items.WEAPONS.blades_fire.cost) and not game.owns("blades_fire"))
-	for k in Items.SOURCES.keys() + ["Sägeblatt", "Alpha-Servo", "Rammschild-Segment", "Sichelklinge", "Drahtspule", "Peitschenspitze", "Maskensplitter", "Titan-Systemkern", "Feuer-Systemkern", "Alpha-Systemkern"]:
+	for k in Items.SOURCES.keys() + ["Sägeblatt", "Alpha-Servo", "Rammschild-Segment", "Sichelklinge", "Drahtspule", "Peitschenspitze", "Panzersplitter", "Titan-Systemkern", "Feuer-Systemkern", "Alpha-Systemkern"]:
 		game.save.materials[k] = 60
 	game.save.credits = 999
 	game.forge_weapon("blades_fire")

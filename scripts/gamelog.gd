@@ -23,3 +23,8 @@ static func export_text() -> String:
 	if first > 0:
 		body = body.substr(body.rfind("\n", first) + 1)
 	return head + body.right(MAX_CHARS)
+
+## Fängt das Log neu an, damit das nächste Kopieren nur noch Neues enthält. state = Kurzstand für die erste Zeile.
+static func clear(state := {}) -> void:
+	DirAccess.remove_absolute(PATH)
+	add("start", {"version": version(), "neu": true}.merged(state))
