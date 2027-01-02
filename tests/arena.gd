@@ -10,6 +10,9 @@ const LIMIT := 240.0
 
 var tally := {}         # Zähler des Kampfs, der Sieg leert sie
 var held := 0           # so viele Bilder lang bleibt SCHWER gedrückt
+var want := -1          # Hammer: loslassen bei dieser Ladestufe
+var serie := 0          # so viele Bilder lang bleibt SCHLAG gedrückt (Klingen)
+var keys := {}          # Kampftasten, die in diesem Bild gedrückt sind
 var luck := RandomNumberGenerator.new()
 
 func _run() -> void:
@@ -28,6 +31,18 @@ func _run() -> void:
 	else:
 		await _hunt(a[0], a[1], int(a[2]) if a.size() > 2 else 3, int(a[3]) if a.size() > 3 else 1)
 	quit()
+
+func _push(key: String) -> void:
+	keys[key] = true
+
+## Übernimmt die Tasten. Was gedrückt bleibt, wird nicht neu gedrückt: Godot sieht sonst nie einen frischen Druck.
+func _apply() -> void:
+	for key in ["attack", "heavy", "skill", "dodge"]:
+		if keys.has(key) and not Input.is_action_pressed(key):
+			Input.action_press(key)
+		elif not keys.has(key) and Input.is_action_pressed(key):
+			Input.action_release(key)
+	keys.clear()
 
 func _arm(item: String, level: int) -> void:
 	game.save.weapon = item
@@ -52,10 +67,10 @@ func _stand(item: String) -> void:
 		var part := 0.0
 		var name: String = {"Rumpf": "", "◆ Platte": "plate", "✂ Kabel": "cable"}[side]
 		for t in 60 * 20:
-			_release()
 			if p.state != "dodge":  # nach dem Dash gleich wieder an den Platz
 				p.position = p.position.move_toward(b._to_world(at), 0.25)
 			_play(p, b, t, true)
+			_apply()
 			var was: float = b.parts[name].hp if name != "" else 0.0
 			await physics_frame
 			if name != "":
@@ -95,12 +110,12 @@ func _hunt(item: String, id: String, runs: int, level: int) -> void:
 		while b.state != "dead" and t < 60 * LIMIT:
 			lost += p.max_hp - p.hp
 			p.hp = p.max_hp
-			_release()
 			seen.append([b.position, b.state, b.timer, b.attack, b.charging()])
 			if seen.size() > REACT:
 				seen.pop_front()
 			_walk_to(p, b, seen[0])
 			_play(p, b, t, false, seen[0])
+			_apply()
 			if not game.tally.is_empty():
 				tally = game.tally.duplicate()
 			near += int(b.in_reach(p.position, 2.6))
@@ -143,46 +158,70 @@ func _play(p: Player, b: Boss, t: int, still: bool, seen := []) -> void:
 		elif loading:
 			held = 0
 		if held > 0:
-			Input.action_press("heavy")
+			_push("heavy")
 		return
 	if p.stance_pick > 0.0:
 		if beat:
-			Input.action_press(["attack", "heavy", "skill"][(t / 1200) % 3])
+			_push(["attack", "heavy", "skill"][(t / 1200) % 3])
 		return
 	match p.weapon:
 		"blades":
-			if near and beat and p.skill_ready():
-				Input.action_press("skill")
-			elif near and beat and (p.dash_free > 0.0 or (p.stamina > 70.0 and (p.combo % 4 == 0 or danger))):
-				Input.action_press("dodge")
+			if serie > 0:
+				serie -= 1
+				if p.state in ["attack", "dodge"] or (p.state == "flurry" and p.stamina > 32.0 and not danger):
+					_push("attack")
+				else:
+					serie = 0
+			elif near and beat and p.skill_ready():
+				_push("skill")
+			elif near and beat and (danger or (p.dash_free > 0.0 and p.state == "attack" and p.attack_done) or (p.stamina > 75.0 and p.dash_free <= 0.0 and p.combo == 2)):
+				_push("dodge")
+			elif p.state == "dodge" and p.dodge.has("damage") and beat:
+				serie = 150
+				_push("attack")
+			elif near and beat and p.state == "attack" and p.attack_done and p.combo == 3 and p.stamina > 60.0:
+				serie = 120
+				_push("attack")
 			elif near and beat:
-				Input.action_press("attack")
+				_push("attack")
 		"sword":
 			if near and beat and p.skill_ready():
-				Input.action_press("skill")
+				_push("skill")
 			elif loading and near:
-				Input.action_press("heavy")
+				_push("heavy")
 			elif danger and luck.randf() < 0.1:
-				Input.action_press("dodge")
+				_push("dodge")
 			elif near and beat:
-				Input.action_press("heavy" if (t / 200) % 2 == 0 else "attack")
+				_push("heavy" if (t / 200) % 2 == 0 else "attack")
 		"hammer":
-			if loading and beat and p.skill_ready() and b.in_reach(p.position, 5.0):
-				Input.action_press("skill")
+			var chained: bool = p.last_kind == "heavy" and (p.combo_window > 0.0 or (p.state == "attack" and p.attack_done))
+			if want >= 0:  # lädt: bis zur gewünschten Stufe, bei einer Lücke im Aufladen sofort
+				if p.state == "charge" and (p.charge_level() >= want or (loading and seen[2] < 0.5)):
+					want = -1
+				elif p.state in ["charge", "attack", "idle", "dodge"]:
+					_push("heavy")
+				else:
+					want = -1
+			elif loading and beat and p.skill_ready() and seen[2] > 0.5 and not near and b.in_reach(p.position, 5.0):
+				_push("skill")
 			elif loading and near:
-				Input.action_press("heavy")
+				want = 1
+				_push("heavy")
 			elif danger and luck.randf() < 0.1:
-				Input.action_press("dodge")
-			elif near and p.state == "idle" and p.meter >= 1.0 and p.stamina > 45.0 and beat:
-				held = 74
-				Input.action_press("heavy")
+				_push("dodge")
+			elif near and beat and chained and p.smash < 2 and p.meter >= 2.0 and p.stamina > 30.0:
+				want = 3 if p.smash == 1 and p.meter >= 3.0 else 2
+				_push("heavy")
+			elif near and beat and p.meter >= 3.0 and p.combo == 2 and p.route == "" and p.stamina > 50.0:
+				want = 2
+				_push("heavy")
 			elif near and beat:
-				Input.action_press("attack")
+				_push("attack")
 		"axe":
 			if near and beat and p.skill_ready():
-				Input.action_press("skill")
+				_push("skill")
 			elif danger and p.state == "idle" and p.stamina > 30.0 and luck.randf() < 0.3:
 				held = 60
-				Input.action_press("heavy")
+				_push("heavy")
 			elif near and (beat or p.state == "attack"):
-				Input.action_press("attack")
+				_push("attack")

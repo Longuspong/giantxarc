@@ -6,6 +6,7 @@ class_name Giants
 ## Angriffe: shape circle, cone, dash, beam, rain. needs = nur solange dieses Teil heil ist.
 ## glow = lädt sichtbar auf und lässt sich dabei unterbrechen; hier leuchtet es (Teil oder rig.glow in models.gd).
 ## air = Sprung, lässt sich im Flug abfangen. Ohne glow und air gibt es kein Unterbrechen.
+## high = trifft auch, wer mit dem Hammer in der Luft schwebt; bei air immer.
 ## weak = Stelle, die solange als offen gilt (sonst dieselbe wie glow).
 ## area = Flächenangriff, zeigt immer seine rote Fläche. Alle anderen nur die ersten Male, siehe Boss.TEACH.
 ## pylons = so viele Einschläge bleiben als Pylon stehen, then = folgt dann bevorzugt.
@@ -41,7 +42,7 @@ static var DEFS := {
 			"tail": {"shape": "cone", "reach": 6.0, "arc": 170.0, "back": true, "needs": "tail", "windup": 0.95, "recover": 1.1, "damage": 24.0, "log": "schwanz"},
 			"charge": {"shape": "dash", "glow": "head", "speed": 17.0, "track": 2.4, "lock": 0.4, "windup": 1.3, "recover": 1.5, "damage": 44.0, "log": "sturm"},
 			"beam": {"shape": "beam", "glow": "orb", "weak": "head", "sweep": 90.0, "time": 1.15, "track": 2.4, "lock": 0.7, "windup": 1.3, "recover": 1.4, "damage": 30.0, "log": "strahl"},
-			"mortar": {"shape": "rain", "area": true, "reach": 2.0, "count": 5, "count_overclock": 7, "pylons": 2, "then": "charge", "windup": 1.3, "recover": 1.0, "damage": 20.0, "log": "moerser"},
+			"mortar": {"shape": "rain", "high": true, "area": true, "reach": 2.0, "count": 5, "count_overclock": 7, "pylons": 2, "then": "charge", "windup": 1.3, "recover": 1.0, "damage": 20.0, "log": "moerser"},
 		},
 		# Mehrfach genannt = häufiger.
 		"pattern": {

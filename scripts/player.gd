@@ -19,7 +19,7 @@ var max_hp := 100.0
 var hits := 0
 var hp := 100.0
 var stamina := MAX_STAMINA
-var meter := 0.0          # Klingen und Schwert: 0..100, Hammer: 0..3 Patronen
+var meter := 0.0          # Klingen und Schwert: 0..100, Hammer: 0..4 Patronen
 var overdrive := 0.0
 var stance := {}          # laufende Haltung des Schwerts, siehe Weapons.STANCES
 var stance_time := 0.0
@@ -42,7 +42,7 @@ var drawn := false        # Waffe in der Hand
 var sprinting := false
 var winded := false       # Ausdauer beim Rennen leer: erst wieder Luft holen
 
-var state := "idle"       # idle, gear (ziehen/wegstecken), attack, charge, block, revenge, dodge, hurt, repair, dead
+var state := "idle"       # idle, gear (ziehen/wegstecken), attack, flurry, charge, block, revenge, dodge, hurt, repair, dead
 var timer := 0.0
 var invuln := 0.0
 var attack := {}
@@ -53,10 +53,22 @@ var combo := 0
 var chain := 0            # Schläge in Folge, für die Wut
 var combo_window := 0.0
 var charge := 0.0
+var route := ""           # "after" = leichte Schläge nach einem aufgeladenen
+var smash := 0            # wievielter aufgeladener Schlag in Folge, 0..2
+var smash_good := false   # der letzte traf mit mindestens Stufe 2
+var lead := false         # kam aus A A
+var air := false          # aus dem Sprung aufgeladen
+var height := 0.0         # so hoch ist der Körper gerade
+var dodged_under := false
+var flurry := {}          # laufende Serie der Klingen
+var strikes := 0          # zählt alle Schläge
+var pressed_at := 0       # so viele waren es beim letzten Druck auf SCHLAG
 var power := 0.0          # gehaltener Schlag der Axt, 0..1
 var shown_level := 0
 var charge_label: Label3D
+var marker: Label3D
 var queued := ""
+var holding := false     # SCHWER ist gedrückt und noch nicht umgesetzt (Hammer, Axt)
 var dodge_want := 0.0     # gemerkter Druck auf Ausweichen
 var dodge_held := 0.0
 var dodge := {}           # Werte des laufenden Ausweichens
@@ -74,7 +86,7 @@ var charge_ring: Node3D
 func _ready() -> void:
 	Kit.sector(self, 0.62, 0.8, 360, Kit.PLAYER)
 	# Marker, der auch hinter dem Boss sichtbar bleibt.
-	var marker := Label3D.new()
+	marker = Label3D.new()
 	marker.text = "▼"
 	marker.modulate = Kit.PLAYER
 	marker.outline_modulate = Color.WHITE
@@ -156,16 +168,18 @@ func _physics_process(delta: float) -> void:
 			_run_on(Vector3.ZERO, delta)
 			_run_attack(delta)
 		"charge":
-			charge += delta
-			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * stats.hold_cost * delta)
+			charge += delta * (Weapons.CHAIN_RATE if smash > 0 else 1.0)
+			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * stats.hold_cost * (Weapons.AIR.cost if air else 1.0) * delta)
 			if moving or game.by_mouse():  # ohne Stick bleibt der Blick, wo er ist
 				_aim(Weapons.HAMMER_CHARGE[3])
-			_run_on(move * 2.0, delta)
+			_run_on(move * (Weapons.AIR.walk if air else 2.0), delta)
 			# Ist die Ausdauer leer, schlägt er von selbst zu.
 			if not Input.is_action_pressed("heavy") or stamina <= 0.0:
 				if stamina <= 0.0:
 					game.count("ausdauer_leer")
 				_release_charge()
+		"flurry":
+			_run_flurry(move, delta)
 		"block":
 			if moving or game.by_mouse():
 				_aim(Weapons.RELEASE.merged({"aim": 0.0}))
@@ -190,7 +204,8 @@ func _physics_process(delta: float) -> void:
 			position += dodge_dir * dodge.length / dodge.time * delta
 			if weapon == "blades":
 				_cut_through()
-			if timer <= 0.0:
+			# Hammer: wer im Sprung SCHWER drückt, bleibt gleich oben.
+			if timer <= 0.0 or (weapon == "hammer" and queued == "heavy" and timer < dodge.time * 0.5):
 				state = "idle"
 				follow = 0.35
 				velo = dodge_dir * _speed() * (1.0 if moving else 0.5)  # aus dem Ausweichen weiterlaufen
@@ -227,11 +242,18 @@ func _read_input(delta: float) -> void:
 				_take_stance(key)
 		return
 	# Am Touchscreen: Knopf halten führt die Kombo fort.
+	if Input.is_action_just_pressed("attack"):
+		pressed_at = strikes
 	if Input.is_action_just_pressed("attack") or (game.use_touch and Input.is_action_pressed("attack")):
 		queued = "attack"
 	if not drawn:
 		return
 	if Weapons.DEFS[weapon].heavy and (Input.is_action_just_pressed("heavy") or (Weapons.DEFS[weapon].chain and game.use_touch and Input.is_action_pressed("heavy"))):
+		queued = "heavy"
+		holding = not Weapons.DEFS[weapon].chain
+	# Wer zu früh drückt oder dabei getroffen wird, muss nicht neu drücken: Gehalten zählt, sobald er frei ist.
+	holding = holding and Input.is_action_pressed("heavy")
+	if holding and queued == "" and not state in ["charge", "block"]:
 		queued = "heavy"
 	if Input.is_action_just_pressed("skill"):
 		_use_skill()
@@ -247,7 +269,7 @@ func _recover_stamina(delta: float) -> void:
 	if sprinting and game.fighting():
 		stamina = maxf(0.0, stamina - SPRINT_COST * delta)
 		winded = stamina <= 0.0
-	elif not state in ["dodge", "charge", "block"]:
+	elif not state in ["dodge", "charge", "block", "flurry"]:
 		stamina = minf(MAX_STAMINA, stamina + STAMINA_REGEN * delta)
 		winded = winded and stamina < MAX_STAMINA * 0.3
 
@@ -269,7 +291,7 @@ func _burn(delta: float) -> void:
 		game.count("erlitten", 2.0)
 
 func ignite(time: float) -> void:
-	if time <= 0.0 or state == "dodge":
+	if time <= 0.0 or state == "dodge" or airborne():
 		return
 	if burning <= 0.0:
 		game.popup(position, "BRENNT! Ausweichen löscht", Kit.FIRE)
@@ -306,7 +328,7 @@ func dodge_cost() -> float:
 func _can_dodge() -> bool:
 	if not drawn or stamina < dodge_cost():
 		return false
-	return state in ["idle", "charge", "block", "repair"] or (state == "attack" and (attack_done or attack.get("cancel", false)))
+	return state in ["idle", "charge", "block", "repair", "flurry"] or (state == "attack" and (attack_done or attack.get("cancel", false)))
 
 func _start_dodge(move: Vector3) -> void:
 	dodge = Weapons.DODGE[weapon]
@@ -328,6 +350,8 @@ func _start_dodge(move: Vector3) -> void:
 	dodge_dir = move.normalized() if move != Vector3.ZERO else facing
 	dodge_from = position
 	facing = dodge_dir
+	if weapon == "hammer" and move == Vector3.ZERO:
+		dodge_dir = Vector3.ZERO
 	state = "dodge"
 	timer = dodge.time
 	invuln = maxf(invuln, dodge.safe)
@@ -362,7 +386,7 @@ func _cut_through() -> void:
 		if t.take_hit(dodge_from, dodge_dir, hit):
 			dash_hit.append(t)
 			_landed()
-			game.swing(position, facing, 2.3, 360, Damage.COLORS.slash, -1.0)
+			game.swing(position, facing, 2.3, 230, Damage.COLORS.slash, -1.0, 0.7)
 			game.hitstop(0.04)
 			if not dodge.has("damage"):
 				dash_free = Weapons.DASH_WINDOW + timer
@@ -387,18 +411,46 @@ func _run_attack(delta: float) -> void:
 	if not attack_done and timer >= hit_at:
 		attack_done = true
 		_resolve_attack()
+		# Klingen: neu gedrückt und gehalten wird aus dem Schlag eine Serie. Durchgehaltene Kombos laufen normal weiter.
+		if attack.has("flurry") and Input.is_action_pressed("attack") and pressed_at >= strikes - 1 and stamina > 5.0:
+			state = "flurry"
+			flurry = Weapons.FLURRY[attack.flurry]
+			timer = flurry.every
+			game.count("serie_" + attack.flurry)
+			return
+	elif attack_done and attack.has("again") and timer >= hit_at + attack.again:
+		attack.erase("again")
+		_strike(attack, false)
 	elif attack.get("interrupts", false) and not attack_hit and timer >= hit_at * 0.5 and timer < hit_at + 0.15:
 		_catch_jump()
 	if timer >= hit_at + attack.recover:
 		state = "idle"
 		combo_window = 0.5
-	elif attack_done and queued != "" and (queued == "attack" or Weapons.DEFS[weapon].chain) and timer >= hit_at + attack.recover * 0.5:
+	elif attack_done and queued != "" and (queued != "heavy" or Weapons.DEFS[weapon].chain or weapon == "hammer") and not attack.has("again") and timer >= hit_at + attack.recover * 0.5:
 		combo_window = 0.5
 		_start_action()
 	elif attack_done and moving and queued == "" and timer >= hit_at + attack.recover * (0.85 if last_kind == "heavy" else 0.6):
 		# Wer weiterlaufen will, muss das Auspendeln nicht abwarten.
 		state = "idle"
 		combo_window = 0.5
+
+## Serie der Klingen: trifft, bis man loslässt oder die Ausdauer leer ist.
+func _run_flurry(move: Vector3, delta: float) -> void:
+	stamina = maxf(0.0, stamina - flurry.cost * stats.hold_cost * delta)
+	if moving or game.by_mouse():
+		_aim(flurry.merged({"lunge": 0.0}))
+	_run_on(move * flurry.speed, delta)
+	timer -= delta * attack.rate
+	if timer <= 0.0:
+		timer += flurry.every
+		_strike(flurry, false)
+	if state == "flurry" and (stamina <= 0.0 or not Input.is_action_pressed("attack")):
+		state = "idle"
+		combo_window = 0.5
+
+## In der Luft beim Aufladen, bis der Hammer unten ist.
+func airborne() -> bool:
+	return air and (state == "charge" or (state == "attack" and not attack_done))
 
 ## Springt ein Giant in einen schweren Hieb hinein, zählt der schon in der zweiten Hälfte des Ausholens und kurz danach.
 func _catch_jump() -> void:
@@ -414,33 +466,46 @@ func _catch_jump() -> void:
 func _start_action() -> void:
 	var kind := queued
 	queued = ""
+	if kind == "skill":
+		if skill_ready():
+			_start_attack(Weapons.QUAKE, "skill")
+		return
 	if combo_window <= 0.0 and follow <= 0.0:
 		combo = 0
 		chain = 0
+		route = ""
 	# Direkt aus dem Ausweichen gibt es eigene Schläge.
 	if follow > 0.0 and weapon in ["blades", "sword"]:
 		follow = 0.0
 		combo = 1
-		_start_attack(Weapons.LINKS["scissor" if weapon == "blades" else ("thrust" if kind == "attack" else "rollcut")], kind)
+		var link: Dictionary = Weapons.LINKS["whirl" if weapon == "blades" else ("thrust" if kind == "attack" else "rollcut")]
+		if dodge.has("damage"):  # nach dem zweiten Dash lässt sich der Drehangriff halten
+			link = link.merged({"flurry": "cyclone"})
+		_start_attack(link, kind)
 		return
 	if kind == "heavy" and weapon == "axe":
 		state = "block"
+		holding = false
 		combo = 0
 		_aim(Weapons.RELEASE)
 		return
 	if kind == "heavy" and weapon == "hammer":
-		state = "charge"
-		charge = 0.0
-		shown_level = 0
-		combo = 0
-		_aim(Weapons.HAMMER_CHARGE[3].merged({"aim": Weapons.DEFS.hammer.aim}, true))
+		_start_charge()
 		return
-	var list := Weapons.moves(weapon, kind, stance)
+	if weapon == "hammer" and last_kind == "heavy" and combo_window > 0.0:
+		route = "after"
+		combo = 0
+	var list := Weapons.AFTER if route == "after" else Weapons.moves(weapon, kind, stance)
 	var own: bool = stance.has(kind)  # eigene Schlagfolge der Haltung, ohne Übergänge
 	if own and kind != last_kind:
 		combo = 0
+	if kind == last_kind and combo >= list.size():  # nach dem letzten Schlag beginnt sie von vorn, samt L L S
+		combo = 0
 	var a: Dictionary = list[combo % list.size()]
 	combo += 1
+	if route == "after" and combo == list.size():
+		route = ""
+		combo = 0
 	if Weapons.DEFS[weapon].chain and not own and combo > 1 and kind != last_kind:
 		if kind == "attack":  # S A: Rückhand, die Kombo läuft weiter
 			a = Weapons.LINKS.back
@@ -459,14 +524,15 @@ func next_attacks() -> Array:
 	var step := combo if combo_window > 0.0 or state == "attack" else 0
 	var out := []
 	for kind in (["attack", "heavy"] if weapon == "sword" else ["attack"]):
-		var list := Weapons.moves(weapon, kind, stance)
-		out.append(list[step % list.size()])
+		var list := Weapons.AFTER if weapon == "hammer" and combo_window > 0.0 and (route == "after" or last_kind == "heavy") else Weapons.moves(weapon, kind, stance)
+		out.append(Weapons.LINKS.whirl if weapon == "blades" and follow > 0.0 else list[step % list.size()])
 	return out
 
 func _start_attack(a: Dictionary, kind: String) -> void:
 	_aim(a)
 	last_kind = kind
 	chain += 1
+	strikes += 1
 	attack = a.duplicate()
 	attack["rate"] = (_boost().speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0) * stats.speed * (stance.get("light_speed", 1.0) if kind == "attack" else 1.0)
 	attack_done = false
@@ -486,15 +552,57 @@ func charge_level() -> int:
 			return i
 	return 0
 
+## Aufladen: der wievielte Schlag in Folge, aus A A heraus oder aus dem Sprung?
+func _start_charge() -> void:
+	var on: bool = combo_window > 0.0 and last_kind == "heavy" and follow <= 0.0
+	air = follow > 0.0
+	dodged_under = false
+	lead = not air and combo_window > 0.0 and last_kind == "attack" and route == "" and combo == 2
+	smash = (smash + 1) % Weapons.SMASHES.size() if on else 0
+	if on and smash_good:
+		_load(Weapons.SMASHES[smash - 1].get("chain", 0))
+	smash_good = false
+	follow = 0.0
+	state = "charge"
+	holding = false
+	charge = 0.0
+	shown_level = 0
+	combo = 0
+	route = ""
+	_aim(Weapons.HAMMER_CHARGE[3].merged({"aim": Weapons.DEFS.hammer.aim}, true))
+
+## So viele Patronen zündet der Schlag, wenn man jetzt loslässt.
+func shells() -> int:
+	return mini(charge_level(), int(meter + 0.01))
+
 func _release_charge() -> void:
 	var level := charge_level()
+	var used := shells()
+	var how: Dictionary = Weapons.AIR if air else Weapons.SMASHES[smash]
 	var a: Dictionary = Weapons.HAMMER_CHARGE[level].duplicate()
-	if level >= 2 and meter >= 1.0:
-		meter -= 1.0
-		a["damage"] = a.damage * 1.5
-		a["blast"] = true
+	for k in ["windup", "lunge", "arc", "pose"]:
+		if how.has(k):
+			a[k] = how[k]
+	a["damage"] = a.damage * Weapons.BLAST[used] * how.more
+	a["stagger"] = a.stagger * how.more
+	a["gives"] = (how.get("refund", 0) if level >= 2 else 0) + (Weapons.LEAD_REFUND if lead and level >= 1 else 0)
+	a["level"] = level
+	a["blast"] = used
+	a["slam"] = smash == 2 and used == 3
+	meter -= used
 	charge_ring.visible = false
+	if used > 0:
+		game.count("patronen", used)
 	_start_attack(a, "heavy")
+
+## Patronen laden oder erstatten.
+func _load(count: int) -> void:
+	if count <= 0:
+		return
+	_fill(count)
+	# Links neben der Figur, damit die Ladeanzeige frei bleibt.
+	game.popup(position + Vector3(-2.2, 0, 0).rotated(Vector3.UP, game.CAM_YAW), "+%d PATRONE%s" % [count, "N" if count > 1 else ""], Kit.F10)
+	game.vibrate(15)
 
 ## Schadensarten eines Schlags; eine Haltung macht alle Schläge zu ihrer Art.
 func _mix(a: Dictionary) -> Dictionary:
@@ -517,12 +625,16 @@ func _boost() -> Dictionary:
 	return Items.WEAPONS[item].get("boost", Weapons.OVERDRIVE)
 
 func _resolve_attack() -> void:
+	if attack.get("impulse", false):
+		_fire_impulse()
 	_strike(attack, last_kind == "heavy")
 
 ## Wie die Sichel zur Pose läuft: [Drehsinn, Neigung]; steil von oben = mit Staub am Boden.
 const ARCS := {"saber_r": [1.0, 0.15], "saber_l": [-1.0, 0.15], "cut_r": [-1.0, 0.25], "cut_l": [1.0, 0.25], "iai": [-1.0, 0.1],
 	"kesa": [1.0, -0.6], "gyaku": [-1.0, -0.6], "hammer": [-1.0, 1.1], "chop": [-1.0, 0.9], "over": [-1.0, 1.1], "leap": [-1.0, 1.1],
-	"rise": [1.0, 1.1], "upper": [1.0, 1.1], "reap_r": [1.0, 0.1], "reap_l": [-1.0, 0.1], "whirl_r": [1.0, 0.1], "whirl_l": [-1.0, 0.1], "spin": [-1.0, 0.1]}
+	"rise": [1.0, 1.1], "upper": [1.0, 1.1], "reap_r": [1.0, 0.1], "reap_l": [-1.0, 0.1], "whirl_r": [1.0, 0.1], "whirl_l": [-1.0, 0.1], "spin": [-1.0, 0.1],
+	"twirl": [1.0, 0.1], "cyclone": [1.0, 0.1], "swat": [1.0, 0.2], "round": [-1.0, 1.1], "hop": [-1.0, 1.1], "double": [-1.0, 0.9],
+	"whirl": [1.0, 0.1], "backswing": [-1.0, 0.8], "skyfall": [-1.0, 1.1], "plunge": [1.0, 0.1], "quake": [-1.0, 1.1]}
 
 func _strike(a: Dictionary, heavy: bool) -> void:
 	var hit := _make_hit(a)
@@ -531,10 +643,13 @@ func _strike(a: Dictionary, heavy: bool) -> void:
 	var path: Array = ARCS.get(a.get("pose", "spin"), [1.0, 0.1])
 	if path[1] > 0.8 and path[0] < 0.0:  # von oben auf den Boden
 		game.dust(position + facing * a.range * 0.75, 0.42, 6)
-	game.swing(position, facing, a.range, a.arc, Kit.FIRE if hit.share > 0.5 and hit.element == "fire" else Damage.COLORS[Damage.main_type(hit.mix)], path[0], path[1])
-	if a.get("blast", false):
-		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
-		game.shake(0.45)
+	game.swing(position, facing, a.range, minf(a.arc, 150.0) if path[1] > 0.7 else a.arc, Kit.FIRE if hit.share > 0.5 and hit.element == "fire" else Damage.COLORS[Damage.main_type(hit.mix)], path[0], path[1])
+	var blast: int = a.get("blast", 0)
+	if blast > 0:
+		game.ring(position + facing * 2.0, 1.6 + 0.8 * blast, Kit.ENEMY)
+		game.dust(position + facing * 2.0, 0.3 + 0.1 * blast, 4 * blast)
+		game.shake(0.2 + 0.15 * blast)
+	hit["slam"] = a.get("slam", false)
 	if heavy and stance.has("wave"):
 		_send_wave(hit)
 	var landed := false
@@ -547,13 +662,15 @@ func _strike(a: Dictionary, heavy: bool) -> void:
 		return
 	attack_hit = true
 	_landed()
+	if overdrive <= 0.0 and stance.is_empty() and weapon != "hammer":
+		_fill(a.get("fill", 0.0))  # ganze Kombos laden die Leiste schneller
 	match weapon:
 		"hammer":
-			if a.get("loads", false):
-				_fill(Weapons.DEFS.hammer.gain)
-			game.hitstop(0.1)
-			game.vibrate(35)
-			game.shake(0.22)
+			_load(a.get("gives", 0))
+			smash_good = heavy and a.get("level", 0) >= 2
+			game.hitstop((0.09 + 0.03 * blast) if heavy else 0.06)
+			game.vibrate(35 + 20 * blast)
+			game.shake(0.24 if heavy else 0.14)
 		"sword":
 			game.hitstop(0.085 if heavy else 0.04)
 			game.shake(0.18 if heavy else 0.0)
@@ -577,13 +694,13 @@ func _landed() -> void:
 	match weapon:
 		"blades":
 			if overdrive <= 0.0:
-				_fill(Weapons.DEFS.blades.gain)
+				_fill(Weapons.DEFS.blades.gain * 0.4 if state == "flurry" else Weapons.DEFS.blades.gain + minf(chain, 5) * 0.3)
 		"axe":
 			if state != "revenge":
 				_fill(Weapons.DEFS.axe.gain)
 		"sword":  # längere Kombos machen wütender
 			if stance.is_empty():
-				_fill(Weapons.DEFS.sword.gain + minf(chain, 4) * 0.5 + (1.0 if last_kind == "heavy" else 0.0))
+				_fill(Weapons.DEFS.sword.gain + minf(chain, 5) * 0.7 + (1.0 if last_kind == "heavy" else 0.0))
 
 func _fill(amount: float) -> void:
 	meter = min(Weapons.DEFS[weapon].meter_max, meter + amount * stats.meter)
@@ -599,7 +716,7 @@ func _send_wave(hit: Dictionary) -> void:
 # ---------------------------------------------------------------- Fähigkeit
 
 func skill_ready() -> bool:
-	return module_cd <= 0.0 if weapon == "hammer" else meter >= Weapons.DEFS[weapon].meter_max
+	return module_cd <= 0.0 and meter >= 0.99 if weapon == "hammer" else meter >= Weapons.DEFS[weapon].meter_max
 
 ## Füllstand der Fähigkeit 0..1; läuft sie gerade, die Restzeit.
 func skill_level() -> float:
@@ -626,7 +743,10 @@ func _use_skill() -> void:
 			stance_pick = Weapons.STANCE_PICK
 			queued = ""
 		"hammer":
-			_fire_impulse()
+			if state in ["idle", "charge"] or (state == "attack" and attack_done):
+				_start_attack(Weapons.QUAKE, "skill")
+			else:
+				queued = "skill"
 		"axe":
 			if not state in ["idle", "attack", "block"]:
 				return
@@ -651,16 +771,24 @@ func _take_stance(key: String) -> void:
 	game.count("haltung_" + stance.id)
 	GameLog.add("haltung", {"id": stance.id})
 
+## Der Hammer schlägt auf: Jetzt läuft die Welle los.
 func _fire_impulse() -> void:
+	meter -= 1.0
 	module_cd = Weapons.IMPULSE.cooldown * stats.impulse_cd
 	game.shake(0.3)
 	game.count("impuls")
 	var wave := Impulse.new()
 	wave.game = game
-	wave.position = position
+	wave.position = position + facing * 1.5
 	game.world.add_child(wave)
 
-func damage(amount: float, from: Vector3, source := "", burns := 0.0) -> void:
+func damage(amount: float, from: Vector3, source := "", burns := 0.0, high := false) -> void:
+	if airborne() and not high:
+		if not dodged_under:
+			dodged_under = true
+			game.count("unten_durch")
+			game.popup(position, "UNTEN DURCH", Kit.SHIELD)
+		return
 	if state == "dodge" and invuln > 0.0:
 		slipped()
 	if state == "dead" or game.over:
@@ -731,7 +859,7 @@ func _show_charge() -> void:
 	if not active:
 		return
 	var level := charge_level()
-	charge_label.text = "■".repeat(level) + "□".repeat(3 - level) + (" MAX" if level == 3 else "")
+	charge_label.text = "■".repeat(level) + "□".repeat(3 - level) + "\n" + "●".repeat(shells()) + "○".repeat(maxi(0, int(meter + 0.01) - shells()))
 	charge_label.modulate = CHARGE_COLORS[level]
 	if level > shown_level:
 		shown_level = level
@@ -745,16 +873,31 @@ func _kick_dust() -> void:
 		game.dust(position - velo.normalized() * 0.3, 0.36 if sprinting else 0.27, 1, -velo * 0.05)
 	foot = now
 
+## Sprunghöhe des Hammers: im Sprung ein Bogen, beim Aufladen oben bleiben, dann hinunter.
+func _rise(delta: float) -> void:
+	if state == "dodge" and dodge.has("height"):
+		height = dodge.height * sin(clampf(1.0 - timer / dodge.time, 0.0, 1.0) * PI)
+	elif airborne():
+		if state == "charge":
+			height = lerpf(height, Weapons.AIR.height + 0.08 * sin(charge * 5.0), 1.0 - exp(-11.0 * delta))
+		else:
+			height = Weapons.AIR.height * (1.0 - pow(clampf(timer / attack.windup, 0.0, 1.0), 2.0))
+	else:
+		height = move_toward(height, 0.0, 14.0 * delta)
+	marker.position.y = 3.05 + height
+	charge_label.position.y = 3.7 + height
+
 func _animate(delta: float) -> void:
 	_show_charge()
+	_rise(delta)
 	var goal := Kit.yaw(facing)
 	if gaze == INF:
 		gaze = goal
-	gaze = lerp_angle(gaze, goal, 1.0 - exp(-delta * (45.0 if state in ["attack", "dodge", "block"] else 17.0)))
+	gaze = lerp_angle(gaze, goal, 1.0 - exp(-delta * (45.0 if state in ["attack", "dodge", "block", "flurry"] else 17.0)))
 	rotation.y = gaze
 	body.turn = clampf(wrapf(goal - gaze, -PI, PI), -1.0, 1.0)
 	_kick_dust()
-	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0 or state in ["attack", "block", "revenge"]
+	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0 or state in ["attack", "block", "revenge", "flurry", "charge"]
 	body.animate(self, delta)
 	if state == "dodge" and weapon != "sword":
 		# Zwei Nachbilder je Ausweichen.

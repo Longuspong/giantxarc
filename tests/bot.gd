@@ -1,5 +1,5 @@
 extends SceneTree
-## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, kampf, pruefstand, marder, schmiede. Alle zusammen: tests/run.sh
+## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, kampf, pruefstand, marder, schmiede, kombos. Alle zusammen: tests/run.sh
 ## godot --headless --fixed-fps 60 -s tests/bot.gd -- --part=welt [--shots=<ordner>]
 ## Eigenes XDG_DATA_HOME verwenden: der Test löscht den Spielstand.
 
@@ -202,6 +202,7 @@ func _run() -> void:
 		"pruefstand": await _part_pruefstand(w)
 		"marder": await _part_marder(w)
 		"schmiede": await _part_schmiede(w)
+		"kombos": await _part_kombos(w)
 	print("Teil %s: %s" % [part, "FEHLER" if failed else "bestanden"])
 	quit(1 if failed else 0)
 
@@ -501,10 +502,10 @@ func _part_waffen(w: World) -> void:
 	p.facing = Vector3(0, 0, 1)
 	await _press("dodge")
 	await _frames(2)
-	_check("Zweiter Dash ist kostenlos", p.stamina >= energy and p.dodge.length == 3.7)
+	_check("Zweiter Dash ist kostenlos", p.stamina >= energy and p.dodge.length == Weapons.DODGE.blades.length)
 	await _frames(30)
 	_check("Zweiter Dash trifft, danach kein freier mehr", target.hits == 2 and p.dash_free <= 0.0)
-	# Aus dem Dash in den Scherenschnitt, jeder Klingenschlag ist abbrechbar.
+	# Aus dem Dash in den Drehangriff, jeder Klingenschlag ist abbrechbar.
 	p.stamina = 100.0
 	await _press("dodge")
 	await _press("attack")
@@ -512,7 +513,7 @@ func _part_waffen(w: World) -> void:
 		if p.state == "attack":
 			break
 		await physics_frame
-	_check("Dash, leicht = Scherenschnitt", p.attack.get("pose", "") == "scissor")
+	_check("Dash, leicht = Drehangriff", p.attack.get("pose", "") == "twirl")
 	await _press("dodge")
 	_check("Klingen brechen jederzeit ab", p.state == "dodge")
 	_drop(target)
@@ -1353,3 +1354,194 @@ func _part_schmiede(w: World) -> void:
 	await _press("dodge")
 	p.damage(20.0, p.position, "test")
 	_check("Perfekt ausgewichen", p.perfect and game.tally.get("perfekt", 0) >= 1)
+
+## Kombos von Hammer und Klingen. Schritte: A, S0..S3 (loslassen bei Ladestufe), D, F, "A halten".
+func _part_kombos(w: World) -> void:
+	_set_giant("pipes")
+	await _go(w.rooms.field)
+	for c in game.critters.duplicate():
+		c.queue_free()
+		game.critters.erase(c)
+	game._pick_weapon("hammer")
+	game.close_home()
+	game.using_pad = true
+	var p: Player = game.player
+	p.drawn = true
+	var b := _dummy()
+	var play := func(steps: Array, meter: float, before := Callable()) -> Array:
+		var q: Player = game.player
+		_release()
+		await _ready_again()
+		b.position = w.rooms.field.center
+		b.rotation.y = 0.0
+		b.hp = b.max_hp
+		b.state = "walk"
+		b.timer = 9.0
+		q.position = b.position + Vector3(0, 0, 4.9)
+		q.facing = Vector3(0, 0, -1)
+		q.combo_window = 0.0
+		q.stamina = 100.0
+		q.meter = meter
+		q.module_cd = 0.0
+		var out := []
+		for step: String in steps:
+			for i in 200:  # bis der nächste Schlag angenommen wird
+				if q.state == "idle" or (q.state == "attack" and q.attack_done and not q.attack.has("again")):
+					break
+				await physics_frame
+			if before.is_valid():
+				before.call()
+			var was := q.strikes
+			var key: String = {"A": "attack", "S": "heavy", "D": "dodge", "F": "skill"}[step[0]]
+			Input.action_press(key)
+			if step[0] == "S":
+				for i in 400:
+					await physics_frame
+					if q.state == "charge" and q.charge_level() >= int(step[1]):
+						break
+			elif step == "A halten":
+				await _frames(50)
+			else:
+				await _frames(2)
+			if step != "A halten":
+				Input.action_release(key)
+			if step == "D":
+				continue
+			for i in 90:
+				if q.strikes != was and q.attack_done:
+					break
+				await physics_frame
+			out.append({"pose": q.attack.get("pose", ""), "damage": q.attack.get("damage", 0), "meter": q.meter, "giant": b.state})
+		return out
+	var poses := func(list: Array) -> Array: return list.map(func(x): return x.pose)
+
+	var got: Array = await play.call(["A", "A", "A", "A", "A"], 0.0)
+	_check("Hammer A A A A A: der dritte und fünfte laden", poses.call(got) == ["hammer", "swat", "round", "shove", "hop"] and got.map(func(x): return roundi(x.meter)) == [0, 0, 1, 1, 2])
+	await _shot("hammer_hopser")
+	got = await play.call(["S3"], 1.0)
+	var one: float = got[0].damage
+	_check("Volle Ladung mit einer Patrone: mehr als keine, weniger als zwei (%d)" % one, is_equal_approx(one, 200.0 * Weapons.BLAST[1]) and Weapons.BLAST[0] < Weapons.BLAST[1] and Weapons.BLAST[1] < Weapons.BLAST[2])
+	_check("Jede weitere Patrone bringt mehr als die davor", Weapons.BLAST[3] - Weapons.BLAST[2] > Weapons.BLAST[2] - Weapons.BLAST[1] and Weapons.BLAST[2] - Weapons.BLAST[1] > Weapons.BLAST[1] - Weapons.BLAST[0])
+	got = await play.call(["A", "A", "S1"], 0.0)
+	_check("A A S gibt eine Patrone", roundi(got[2].meter) == 1)
+	got = await play.call(["S2", "S2", "S3"], 4.0)
+	_check("S S S mit 4 Patronen: 2, 3, 0 übrig %s" % [got.map(func(x): return roundi(x.meter))], got.map(func(x): return roundi(x.meter)) == [2, 3, 0] and poses.call(got) == ["hammer", "backswing", "skyfall"])
+	_check("  jeder härter als der davor", got[0].damage < got[1].damage and got[1].damage < got[2].damage)
+	_check("  der dritte schmettert ihn zu Boden", b.state == "down" and is_equal_approx(b.timer, Weapons.SLAM_TIME))
+	await _shot("hammer_schmettern")
+	got = await play.call(["A", "A", "S2", "S2", "S3"], 3.0)
+	_check("A A S S S reicht mit 3 Patronen", roundi(got[4].meter) == 0 and b.state == "down")
+	got = await play.call(["S1", "S1", "S3"], 4.0)
+	_check("Unter Stufe 2 gibt es nichts zurück, er bleibt stehen", roundi(got[1].meter) == 2 and b.state != "down")
+	# Mitten in einem Angriff, den man sonst nicht abbrechen kann.
+	got = await play.call(["S2", "S2", "S3"], 4.0, func():
+		b.state = "walk"
+		b.begin_attack("slam"))
+	_check("  auch mitten im Stampfer", b.state == "down" and b.telegraphs.is_empty())
+	got = await play.call(["S0", "A", "A", "A"], 0.0)
+	_check("S A A A: Doppelschlag, Stoß, Drehung, zwei Patronen", poses.call(got) == ["hammer", "double", "shove", "whirl"] and roundi(got[3].meter) == 2)
+
+	# Impuls: erst der Schlag, dann die Welle.
+	await play.call([], 2.0)
+	Input.action_press("skill")
+	await _frames(10)
+	Input.action_release("skill")
+	var waves := func() -> int: return w.get_children().filter(func(n): return n is Impulse).size()
+	_check("Impuls holt erst aus", p.state == "attack" and waves.call() == 0 and roundi(p.meter) == 2)
+	for i in 60:
+		if p.attack_done:
+			break
+		await physics_frame
+	_check("  dann läuft die Welle, eine Patrone weg", waves.call() == 1 and roundi(p.meter) == 1)
+	await play.call([], 0.0)
+	_check("Ohne Patrone kein Impuls", not p.skill_ready())
+
+	# Aus dem Sprung schweben und aufladen.
+	await play.call([], 4.0)
+	Input.action_press("dodge")
+	await _frames(3)
+	Input.action_release("dodge")
+	Input.action_press("heavy")
+	await _frames(50)
+	await _shot("hammer_luft")
+	_check("Sprung, S halten: schwebt", p.airborne() and p.height > 2.2)
+	p.invuln = 0.0
+	p.hp = p.max_hp
+	p.damage(44.0, b.position, "sturm")
+	_check("  der Sturm geht unten durch", p.hp == p.max_hp and p.state == "charge")
+	var was: int = p.strikes
+	Input.action_release("heavy")
+	for i in 40:
+		if p.strikes != was and p.attack_done:
+			break
+		await physics_frame
+	_check("  schmettert nach unten", p.attack.pose == "plunge" and p.attack_hit and not p.airborne())
+	await play.call([], 4.0)
+	Input.action_press("dodge")
+	await _frames(3)
+	Input.action_release("dodge")
+	Input.action_press("heavy")
+	await _frames(40)
+	p.invuln = 0.0
+	p.damage(20.0, b.position, "moerser", 0.0, true)
+	_check("  der Mörser trifft auch oben", p.hp < p.max_hp and not p.airborne())
+	_release()
+	_check("Mörser und Sprünge gehen in die Luft, Sturm und Strahl nicht", Giants.DEFS.rammbock.attacks.mortar.get("high", false) and Giants.DEFS.marder.attacks.leap.air and not Giants.DEFS.rammbock.attacks.charge.has("high") and not Giants.DEFS.rammbock.attacks.beam.has("high"))
+
+	# Klingen.
+	game._pick_weapon("blades")
+	game.close_home()
+	p = game.player
+	p.drawn = true
+	got = await play.call(["A", "A", "A", "A", "A"], 0.0)
+	_check("Klingen A A A A A", poses.call(got) == ["cut_l", "cut_r", "scissor", "fork", "twirl"])
+	got = await play.call(["A", "A", "A", "A halten"], 0.0)
+	await _shot("klingen_stiche")
+	_check("Vierter gehalten: Stichserie, kostet Ausdauer (%d)" % p.stamina, p.state == "flurry" and p.flurry.pose == "stabs" and p.stamina < 90.0)
+	_release()
+	got = await play.call(["A"], 0.0)
+	await play.call(["A", "A", "A", "A halten"], 0.0)
+	for i in 400:
+		if p.state != "flurry":
+			break
+		await physics_frame
+	_check("  endet, wenn die Ausdauer leer ist", p.state != "flurry" and p.stamina < 5.0)
+	_release()
+	await _frames(1)
+	Input.action_press("attack")
+	await _frames(12)
+	_check("  danach der Drehschlag", p.attack.pose == "twirl")
+	_release()
+	# Von Anfang an gedrückt gehalten (Touch) bleibt die Kombo normal.
+	await play.call([], 0.0)
+	game.use_touch = true
+	Input.action_press("attack")
+	var seen := {}
+	for i in 110:
+		seen[p.state] = true
+		await physics_frame
+	game.use_touch = false
+	_release()
+	_check("Durchgehalten: ganze Kombo ohne Serie", not seen.has("flurry") and p.chain >= 4)
+	await play.call(["A", "A", "D"], 0.0)
+	await _frames(22)
+	var first: float = p.dodge.length
+	Input.action_press("attack")
+	await _frames(3)
+	Input.action_release("attack")
+	for i in 60:
+		if p.state == "attack" and p.attack_done:
+			break
+		await physics_frame
+	_check("Dash, A: Drehangriff, der nächste Dash ist frei", p.attack.pose == "twirl" and not p.attack.has("flurry") and p.dash_free > 0.0)
+	Input.action_press("dodge")
+	await _frames(3)
+	Input.action_release("dodge")
+	_check("Zurück gleich weit", p.state == "dodge" and p.dodge.length == first and p.dodge.has("damage"))
+	Input.action_press("attack")
+	await _frames(70)
+	await _shot("klingen_wirbel")
+	_check("Gehalten: Drehangriff, solange die Ausdauer reicht", p.state == "flurry" and p.flurry.pose == "cyclone")
+	_release()
+	_check("Serien: halb und halb", Weapons.FLURRY.stabs.mix == {"break": 0.5, "core": 0.5} and Weapons.FLURRY.cyclone.mix == {"slash": 0.5, "core": 0.5})
+	_drop(b)

@@ -5,11 +5,12 @@ extends SceneTree
 ## Haltungen (Fehler): Jede muss in ihrem Fach die beste sein, aber höchstens STANCE_MAX mal so gut wie ohne.
 ## Regel 4 (Warnung): Jagddauer mehr als 10 % neben dem Ziel. Kernwaffen sollen 15 % schneller erlegen.
 
-## Übliche Schlagfolgen je Waffe: [Liste, Nummer]. "dash" = beide Dashs, "charge" = Ladestufe, "hold" = gehalten.
+## Übliche Schlagfolgen je Waffe: [Liste, Nummer]. "dash" = beide Dashs, "charge" = Ladestufe, Patronen, wievielter in Folge,
+## "after" = leicht nach aufgeladen, "flurry" = eine Sekunde Serie, "hold" = gehalten.
 const ROTATION := {
-	"blades": [["light", 0], ["light", 1], ["light", 2], ["light", 3], ["dash", 0], ["dash", 1], ["link", "scissor"]],
+	"blades": [["light", 0], ["light", 1], ["light", 2], ["light", 3], ["light", 4], ["light", 0], ["light", 1], ["dash", 0], ["link", "whirl"], ["dash", 1], ["flurry", "cyclone"]],
 	"sword": [["light", 0], ["light", 1], ["link", "up"], ["heavy", 0], ["link", "back"], ["light", 2], ["link", "thrust"], ["heavy", 0], ["heavy", 1], ["heavy", 2]],
-	"hammer": [["light", 0], ["light", 1], ["light", 2], ["charge", 2]],
+	"hammer": [["light", 0], ["light", 1], ["light", 2], ["light", 3], ["light", 4], ["light", 0], ["light", 1], ["charge", 2, 2, 0], ["charge", 2, 2, 1], ["charge", 3, 3, 2], ["light", 0], ["light", 1], ["light", 2]],
 	"axe": [["hold", 0], ["light", 1], ["light", 2], ["hold", 3], ["light", 0], ["light", 1], ["counter", 0]],
 }
 const AIM := 0.55        # so viel landet auf der passenden Stelle, der Rest verteilt sich
@@ -42,11 +43,20 @@ func _strikes(weapon: String) -> Array:
 				time = 1.6  # blocken und auf den Treffer warten
 			"charge":
 				a = Weapons.HAMMER_CHARGE[step[1]].duplicate()
-				a.damage *= 1.5  # mit Patrone aus der Dreierkombo
-				time = Weapons.HAMMER_CHARGE_TIMES[step[1]]
+				a.damage *= Weapons.BLAST[step[2]] * Weapons.SMASHES[step[3]].more
+				time = Weapons.HAMMER_CHARGE_TIMES[step[1]] / (Weapons.CHAIN_RATE if step[3] > 0 else 1.0)
+			"after":
+				a = Weapons.AFTER[step[1]].duplicate()
+				if a.has("again"):
+					a.damage *= 2.0
+			"flurry":
+				a = Weapons.FLURRY[step[1]].duplicate()
+				a.damage *= 1.0 / a.every
+				a.stagger *= 1.0 / a.every
+				time = 1.0
 		if a.has("windup"):
 			time += a.windup + a.recover * 0.5
-		out.append({"time": time, "damage": a.damage, "mix": a.mix, "stagger": a.stagger, "reach": a.range, "interrupts": a.get("interrupts", false)})
+		out.append({"time": time, "damage": a.damage, "mix": a.mix, "stagger": a.stagger, "reach": a.range, "interrupts": a.get("interrupts", false), "single": a.damage if step[0] != "flurry" else 0.0})
 	return out
 
 ## Mittlere Wirkung von Krit und Fähigkeit.
@@ -74,7 +84,7 @@ func _metrics(weapon: String) -> Dictionary:
 		m["Wucht/s"] += s.stagger
 		m["Reichweite"] += s.reach / strikes.size()
 		m["Unterbrechen"] += float(s.interrupts) / strikes.size()
-		m["größter Schlag"] = maxf(m["größter Schlag"], s.damage)
+		m["größter Schlag"] = maxf(m["größter Schlag"], s.single)
 	for k in ["Schnitt/s", "Bruch/s", "Kern/s", "Wucht/s"]:
 		m[k] /= time
 	for a in Weapons.LIGHT[weapon]:

@@ -236,7 +236,7 @@ func _touching(at: Vector3) -> float:
 
 ## Spieler aus dem Umriss schieben, zügig statt mit einem Sprung.
 func _push_out(player: Player, delta: float) -> void:
-	if player.state == "dodge":
+	if player.state == "dodge" or player.airborne():
 		return
 	var at := _local(player.position)
 	var away := Vector2.ZERO
@@ -364,6 +364,8 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	var color: Color = Damage.COLORS[type]
 	if hit.get("interrupts", false) and can_interrupt():
 		_interrupted()
+	if hit.get("slam", false):
+		_slammed()
 	if intact:
 		var p: Dictionary = parts[best]
 		var rip: Dictionary = hit.get("part", {})
@@ -525,6 +527,16 @@ func _interrupted(longer := 1.0) -> void:
 	game.shake(0.7)
 	game.hitstop(0.16)
 	game.vibrate(70)
+
+## Dritter Hammerschlag mit allem, was geht: Er liegt, egal was er gerade tut.
+func _slammed() -> void:
+	game.count("geschmettert")
+	GameLog.add("geschmettert", {"gegner": tag(), "in": state})
+	knock_down(Weapons.SLAM_TIME, "NIEDERGESCHMETTERT")
+	game.ring(position, radius + 3.0, Kit.ENEMY)
+	game.dust(position, 0.6 * size, 14)
+	game.shake(0.9)
+	game.vibrate(120)
 
 ## Das Aufladen ist durch: War ein Versuch dabei, kam er zu spät.
 func _charge_done() -> void:
@@ -1107,7 +1119,7 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 		timer = move.recover
 
 func _hurt(from: Vector3) -> void:
-	game.player.damage(roundf(move.damage * def.damage), from, move.log, move.get("burns", 0.0))
+	game.player.damage(roundf(move.damage * def.damage), from, move.log, move.get("burns", 0.0), move.get("high", move.get("air", false)))
 
 ## Knapp daneben: Wo man gerade weggewichen ist, hätte es getroffen.
 func _near_miss(would_hit: bool) -> void:

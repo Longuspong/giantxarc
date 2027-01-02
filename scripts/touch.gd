@@ -147,7 +147,7 @@ func _draw() -> void:
 				label = p._boost().get("name", Weapons.DEFS[p.weapon].skill) if p.weapon == "blades" else Weapons.DEFS[p.weapon].skill
 				if ready and p.weapon != "hammer":
 					fill = Color(Kit.PHASE, 0.9)
-				elif not ready and p.weapon == "hammer":
+				elif p.module_cd > 0.0 and p.weapon == "hammer":
 					label = "%d s" % ceil(p.module_cd)
 			"repair":
 				ready = p.repairs > 0
@@ -175,6 +175,14 @@ func _draw() -> void:
 			# Füllstand der Leiste oder Restzeit als Ring am Knopf.
 			var part := p.skill_level()
 			draw_arc(c, b.r - 7.0, -PI / 2, -PI / 2 + TAU * part, 40, Color("2fa893"), 8.0)
+		if b.action == "heavy" and p.weapon == "hammer" and p.drawn:
+			# Patronen direkt am Knopf; rot sind die, die beim Loslassen zünden.
+			var have := int(p.meter + 0.01)
+			for i in 4:
+				var at := c + Vector2(0, -(b.r + 34)).rotated((i - 1.5) * 0.24)
+				var fires: bool = charging and i < have and i >= have - p.shells()
+				draw_circle(at, 10.0, Kit.INK)
+				draw_circle(at, 7.5, (Player.CHARGE_COLORS[3] if fires else Kit.ENEMY) if i < have else Color(1, 0.99, 0.96, 0.9))
 		_text(c, label, 20, b.r * 1.55)
 	var g := _gear_center()
 	draw_circle(g, 38, Color(Kit.F10, 0.95) if held.values().has("holster") else Color(1, 0.99, 0.96, 0.8))

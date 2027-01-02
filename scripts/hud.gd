@@ -94,8 +94,10 @@ func _draw() -> void:
 	_bar(Rect2(24, top + 62, 316, 10), p.stamina / Player.MAX_STAMINA, Color("e0a100"))
 	_text(Vector2(24, top + 94), p.stance.name + " STANCE" if p.stance else Weapons.DEFS[p.weapon].meter_name, 14, Color("5a6480"))
 	if p.weapon == "hammer":
-		for i in 3:
-			_bar(Rect2(174 + i * 58, top + 82, 50, 14), clampf(p.meter - i, 0.0, 1.0), Kit.ENEMY)
+		# Hell: Diese Patronen zündet der Schlag, wenn man jetzt loslässt.
+		var fires: int = p.shells() if p.state == "charge" else 0
+		for i in 4:
+			_bar(Rect2(160 + i * 46, top + 82, 40, 14), clampf(p.meter - i, 0.0, 1.0), Player.CHARGE_COLORS[3] if i >= int(p.meter + 0.01) - fires and i < int(p.meter + 0.01) else Kit.ENEMY)
 	else:
 		var running: bool = p.overdrive > 0.0 or p.stance_time > 0.0
 		_bar(Rect2(160, top + 82, 180, 14), p.skill_level(), Color("2fa893") if running else Kit.PHASE)

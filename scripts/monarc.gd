@@ -343,7 +343,7 @@ func _build_sword() -> void:
 		e.light_prism([Vector2(0.4, s * 0.08), Vector2(1.72, s * 0.065), Vector2(2.02, 0.0), Vector2(2.18, 0.0), Vector2(1.78, s * 0.135), Vector2(0.52, s * 0.15)], 0.04, edge_color, Vector3.ZERO, roll)
 	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
 
-## Stanzhammer: Kopf mit zwei Schlagflächen, Kolben und drei Druckpatronen.
+## Stanzhammer: Kopf mit zwei Schlagflächen, Kolben und vier Patronen.
 func _build_hammer() -> void:
 	var g: Node3D = gear[0]
 	var l := Limb.new()
@@ -364,8 +364,8 @@ func _build_hammer() -> void:
 	for x in [-0.15, 0.0, 0.15]:
 		l.solid.box(Vector3(0.06, 0.16, 0.5), Kit.INK, c + Vector3(x, 0, 0), Vector3(0, 0, 0.5))
 	l.commit(g, mats)
-	for i in 3:
-		cartridges.append(Kit.box(g, Vector3(0.12, 0.09, 0.05), Kit.FRAME, c + Vector3(-0.14 + 0.14 * i, 0.17, 0.25), 0.015, true))
+	for i in 4:
+		cartridges.append(Kit.box(g, Vector3(0.1, 0.09, 0.05), Kit.FRAME, c + Vector3(-0.18 + 0.12 * i, 0.17, 0.25), 0.015, true))
 	# Glühender Kopf beim Aufladen.
 	heat = Kit.box(g, Vector3(0.62, 1.1, 0.64), Color.WHITE, c, 0.035, true)
 	heat.visible = false
@@ -460,7 +460,9 @@ func _to(node: Node3D, rot: Vector3, w: float) -> void:
 
 ## Waffe in einen Winkel über der Waagerechten drehen, egal wie der Arm steht.
 func _grip(i: int, up: float, w: float, side := 0.0) -> void:
-	_to(grip[i], Vector3(-up - arm[i].rotation.x - elbow[i].rotation.x, side, 0), w)
+	var goal: float = -up - arm[i].rotation.x - elbow[i].rotation.x
+	grip[i].rotation.x = goal + wrapf(grip[i].rotation.x - goal, -PI, PI)  # immer auf dem kurzen Weg
+	_to(grip[i], Vector3(goal, side, 0), w)
 
 func animate(p: Player, delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
@@ -488,7 +490,7 @@ func animate(p: Player, delta: float) -> void:
 		stride = [swing * 0.85 * pace, -swing * 0.85 * pace]
 		bend = [0.25 + maxf(0.0, cos(step)) * 1.0 * pace, 0.25 + maxf(0.0, -cos(step)) * 1.0 * pace]
 
-	if p.state in ["attack", "charge", "block", "revenge", "dodge"]:
+	if p.state in ["attack", "flurry", "charge", "block", "revenge", "dodge"]:
 		wear(false)
 	if p.sprinting:
 		lean = 0.5
@@ -517,15 +519,31 @@ func animate(p: Player, delta: float) -> void:
 					bend = [0.35 + 0.85 * deep, 0.55 - 0.2 * deep]
 					bob -= 0.22 * deep
 				"hammer":
-					lean = lerpf(-0.3, 0.5, t)
-					_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
+					lean = _follow_path(PATHS[p.attack.pose], p.timer / p.attack.windup, fast)
+					twist = torso.rotation.y
+					stride = [0.45 + 0.75 * deep, -0.6 - 0.6 * deep]
+					bend = [0.35 + 0.85 * deep, 0.55 - 0.2 * deep]
+					bob -= 0.24 * deep
+					if p.height > 0.3:  # in der Luft die Beine anziehen
+						stride = [-0.9, -0.3]
+						bend = [1.3, 1.1]
+		"flurry":
+			lean = _flurry_pose(p, fast)
+			twist = torso.rotation.y
+			stride = [0.55, -0.55]
+			bend = [0.6, 0.6]
+			bob -= 0.1
 		"charge":
 			var level := p.charge_level()
-			lean = -0.18 - 0.05 * level
-			stride = [stride[0] - 0.35, stride[1] + 0.3]
-			bend = [0.5, 0.5]
 			var shiver := sin(now * 70.0) * 0.012 * level
-			_hammer_pose(1.95 + shiver, -2.75 + shiver, w)
+			lean = _follow_path(PATHS["load_air" if p.air else "load_%d" % p.smash], p.charge, 1.0 - exp(-26.0 * delta), shiver)
+			twist = torso.rotation.y
+			stride = [stride[0] - 0.35 - 0.3 * deep, stride[1] + 0.3 + 0.3 * deep]
+			bend = [0.5 + 0.5 * deep, 0.5 + 0.3 * deep]
+			bob -= 0.2 * deep
+			if p.height > 0.3:
+				stride = [-1.0, -0.2]
+				bend = [1.5, 1.2]
 		"block":  # Stiel quer vor dem Körper
 			lean = -0.1
 			stride = [stride[0] + 0.3, stride[1] - 0.35]
@@ -549,13 +567,20 @@ func animate(p: Player, delta: float) -> void:
 		"dodge":
 			var k := clampf(1.0 - p.timer / p.dodge.time, 0.0, 1.0)
 			match p.dodge.pose:
-				"spin":  # Schnitt-Dash: dreht sich flach durch den Gegner, beide Klingen ausgestreckt
-					rotation.y = -TAU * (1.5 if p.dodge.has("damage") else 1.0) * k
-					bob = 0.25 * sin(k * PI)
-					lean = 0.25
-					stride = [0.6, -0.3]
-					bend = [1.1, 0.5]
+				"screw":  # Schnitt-Dash: waagerecht gestreckt, einmal um die Längsachse, die Klingen kreisen quer zum Flug
+					var flat := sin(minf(1.0, k * 1.25) * PI) ** 0.5 if k < 0.8 else 0.0
+					var way := -1.0 if p.dodge.has("damage") else 1.0  # zurück andersherum
+					basis = Basis(Vector3.RIGHT, 1.25 * flat) * Basis(Vector3.UP, way * TAU * smoothstep(0.0, 0.85, k))
+					position = Vector3(0, 0.95 + 0.25 * flat, 0) - basis * Vector3(0, 0.95, 0)
+					lean = 0.1
+					stride = [0.25 * flat, -0.15]
+					bend = [0.35, 0.2]
 					_spread_blades(fast)
+				"jump":  # Hammer: kräftiger Absprung, Knie hoch, Hammer an die Schulter
+					lean = 0.25
+					stride = [-0.9 * sin(k * PI), 0.2]
+					bend = [1.5 * sin(k * PI) + 0.2, 1.1 * sin(k * PI) + 0.2]
+					_carry(p, false, w * 1.6)
 				"roll":  # Rolle über die Schulter
 					# Um die Körpermitte drehen, nicht um die Füße.
 					rotation.x = TAU * smoothstep(0.0, 1.0, k)
@@ -601,7 +626,9 @@ func animate(p: Player, delta: float) -> void:
 	for i in 2:
 		_to(leg[i], Vector3(stride[i] - lean * 0.1, 0, 0.06 if i == 1 else -0.06), fast if p.state == "attack" else 1.0 - exp(-30.0 * delta))
 		_to(knee[i], Vector3(bend[i], 0, 0), 1.0 - exp(-30.0 * delta))
-	_to(torso, Vector3(lean, twist if p.state == "attack" else (swing * 0.2 * minf(1.0, pace) if run else 0.0), 0), fast if p.state == "attack" else w)
+	position.y += p.height
+	var busy: bool = p.state in ["attack", "flurry", "charge"]
+	_to(torso, Vector3(lean, twist if busy else (swing * 0.2 * minf(1.0, pace) if run else 0.0), 0), fast if busy else w)
 	# Der Kopf schaut immer nach vorn.
 	_to(head, Vector3(-torso.rotation.x * 0.8, -torso.rotation.y * 0.8, 0), w)
 	_wave_scarf(p, now, w)
@@ -800,6 +827,18 @@ func _slash(p: Player, t: float, w: float) -> void:
 			_to(elbow[i], Vector3(-0.15, 0, 0), w)
 			_grip(i, 0.0, 1.0)
 		return
+	if pose == "fork":
+		# Beide Klingen an die Hüften, dann zusammen nach vorn.
+		torso.rotation.y = 0.0
+		for i in 2:
+			_thrust(i, t, w)
+		return
+	if pose == "twirl":
+		# Kleiner Drehschlag mit einem Schritt: einmal herum, die Klingen außen.
+		rotation.y = TAU * smoothstep(0.1, 1.0, clampf(p.timer / (p.attack.windup + 0.1), 0.0, 1.0))
+		position.y = 0.22 * sin(clampf(p.timer / (p.attack.windup + 0.12), 0.0, 1.0) * PI)
+		_spread_blades(w)
+		return
 	var side := 1.0 if pose == "cut_r" else -1.0
 	torso.rotation.y = lerpf(1.0, -0.9, t) * side
 	for i in 2:
@@ -808,6 +847,72 @@ func _slash(p: Player, t: float, w: float) -> void:
 		_to(arm[i], Vector3(-1.4, s * 0.15, 0) if leads else Vector3(0.5, 0, s * 0.5), w)
 		_to(elbow[i], Vector3(-0.1, 0, 0), w)
 		_grip(i, 0.0 if leads else PI - 0.2, 1.0)
+
+## Eine Klinge aus der Hüfte gerade nach vorn. go = 0 angezogen, 1 gestreckt.
+func _thrust(i: int, go: float, w: float) -> void:
+	var s := -1.0 if i == 0 else 1.0
+	_to(arm[i], Vector3(lerpf(0.75, -1.5, go), -s * 0.12 * go, s * lerpf(0.3, 0.0, go)), w)
+	_to(elbow[i], Vector3(lerpf(-2.0, -0.02, go), 0, 0), w)
+	_grip(i, 0.03, 1.0)
+
+## Serien: abwechselnd zustechen oder weiterdrehen. Ergebnis: Neigung.
+func _flurry_pose(p: Player, w: float) -> float:
+	var now := Time.get_ticks_msec() * 0.001
+	if p.flurry.pose == "cyclone":
+		rotation.y = TAU * fmod(now * 2.6 * p.attack.rate, 1.0)
+		_spread_blades(w)
+		return 0.2
+	var beat := fmod(now / (p.flurry.every * 2.0) * p.attack.rate, 1.0)
+	for i in 2:
+		var k := fmod(beat + 0.5 * i, 1.0)
+		_thrust(i, 1.0 - absf(k * 2.0 - 1.0), 1.0)
+	torso.rotation.y = 0.35 * sin(beat * TAU)
+	return 0.3
+
+## Bahnen des Hammers, damit ein Schlag in den nächsten übergeht.
+## Je Punkt: Zeit (1 = Treffer, beim Aufladen Sekunden), Hammer hoch, Arme hoch, Schultern, Ellbogen, Neigung, Ausfallschritt, Sprunghöhe, Körperdrehung.
+const PATHS := {
+	"hammer": [[0.0, 1.0, -1.9, -0.2, -0.3, 0.0, 0.1, 0.0, 0.0], [0.55, 2.2, -2.75, -0.3, -0.25, -0.3, 0.0, 0.0, 0.0], [1.0, -0.45, -0.85, 0.05, -0.25, 0.5, 0.7, 0.0, 0.0]],
+	# Vom Boden weg klein nach links.
+	"swat": [[0.0, -0.4, -0.85, -0.1, -0.25, 0.45, 0.6, 0.0, 0.0], [0.4, -0.25, -0.95, -0.85, -0.4, 0.35, 0.5, 0.0, 0.0], [1.0, -0.05, -1.15, 0.8, -0.1, 0.3, 0.6, 0.0, 0.0], [1.5, 0.0, -1.2, 1.05, -0.1, 0.25, 0.5, 0.0, 0.0]],
+	# Der Schwung läuft links hoch, über den Kopf und wieder hinunter.
+	"round": [[0.0, 0.05, -1.2, 1.1, -0.1, 0.25, 0.5, 0.0, 0.0], [0.35, 1.3, -1.9, 1.2, -0.2, 0.0, 0.2, 0.0, 0.0], [0.68, 2.4, -2.85, 0.3, -0.25, -0.35, 0.0, 0.0, 0.0], [1.0, -0.5, -0.85, -0.15, -0.2, 0.6, 0.9, 0.0, 0.0]],
+	"shove": [[0.0, -0.3, -0.8, -0.1, -0.3, 0.45, 0.6, 0.0, 0.0], [0.5, 0.05, 0.25, -0.6, -1.7, 0.0, 0.1, 0.0, 0.0], [1.0, 0.0, -1.5, 0.3, -0.02, 0.45, 0.9, 0.0, 0.0]],
+	# Rechts am Körper vorbei nach hinten, über den Kopf, mit einem Hopser.
+	"hop": [[0.0, 0.0, -1.5, 0.2, -0.05, 0.4, 0.8, 0.0, 0.0], [0.28, -1.7, -0.2, -0.8, -0.1, 0.2, 0.2, 0.0, 0.0], [0.5, -3.1, 0.5, -0.9, -0.3, -0.1, 0.0, 0.25, 0.0], [0.72, -4.1, -2.85, -0.3, -0.25, -0.35, 0.0, 0.6, 0.0], [1.0, -6.75, -0.85, 0.0, -0.2, 0.6, 1.0, 0.0, 0.0]],
+	"double": [[0.0, 0.2, -1.2, 0.5, -0.4, 0.1, 0.3, 0.0, 0.0], [0.5, 1.2, -1.9, 0.45, -0.6, 0.0, 0.3, 0.0, 0.0], [1.0, -0.35, -0.95, 0.25, -0.25, 0.35, 0.5, 0.0, 0.0], [1.45, 1.1, -1.8, -0.45, -0.6, 0.05, 0.4, 0.0, 0.0], [1.85, -0.35, -0.95, -0.25, -0.25, 0.4, 0.6, 0.0, 0.0]],
+	"whirl": [[0.0, 0.0, -1.3, -0.9, -0.3, 0.1, 0.3, 0.0, 0.0], [0.3, 0.05, -1.35, -1.0, -0.1, 0.15, 0.4, 0.0, 0.0], [1.0, 0.0, -1.35, 0.4, -0.05, 0.25, 0.5, 0.0, 5.4], [1.3, 0.0, -1.3, 0.6, -0.05, 0.25, 0.5, 0.0, 6.283]],
+	"backswing": [[0.0, 2.3, -2.6, 0.9, -0.3, -0.2, 0.2, 0.0, 0.0], [0.35, 2.3, -2.9, 0.6, -0.2, -0.3, 0.2, 0.0, 0.0], [1.0, -0.5, -0.85, -0.3, -0.2, 0.6, 1.0, 0.0, 0.0]],
+	"skyfall": [[0.0, 0.1, -0.5, -0.9, -0.5, 0.4, 0.9, 0.0, -2.3], [0.35, 1.6, -2.2, -0.5, -0.3, -0.1, 0.0, 1.5, -1.0], [0.68, 2.5, -2.95, 0.0, -0.25, -0.4, 0.0, 2.2, 0.0], [1.0, -0.55, -0.8, 0.0, -0.15, 0.7, 1.1, 0.0, 0.0]],
+	"plunge": [[0.0, 2.4, -2.9, 0.0, -0.3, -0.3, 0.0, 0.0, 0.0], [0.45, 2.4, -2.95, 0.0, -0.3, -0.35, 0.0, 0.0, 0.0], [1.0, -0.55, -0.8, 0.0, -0.15, 0.7, 1.1, 0.0, 0.0]],
+	"quake": [[0.0, 1.0, -1.9, 0.0, -0.3, 0.0, 0.1, 0.0, 0.0], [0.6, 1.75, -2.95, 0.0, -0.4, -0.35, 0.0, 0.12, 0.0], [1.0, -1.0, -0.75, 0.0, -0.1, 0.75, 1.2, 0.0, 0.0]],
+	"load_0": [[0.0, 1.95, -2.75, -0.2, -0.25, -0.2, 0.1, 0.0, 0.0]],
+	# Links am Körper vorbei nach hinten oben.
+	"load_1": [[0.0, -0.45, -0.85, 0.3, -0.25, 0.45, 0.7, 0.0, 0.0], [0.14, -1.7, -0.2, 0.9, -0.2, 0.25, 0.4, 0.0, 0.0], [0.28, -3.0, 0.4, 1.0, -0.4, 0.0, 0.2, 0.0, 0.0], [0.45, -3.98, -2.6, 0.9, -0.3, -0.2, 0.3, 0.0, 0.0]],
+	# Dreht sich erst vom Gegner weg, der Hammer schleift tief hinter ihm.
+	"load_2": [[0.0, -0.45, -0.85, -0.3, -0.25, 0.5, 0.8, 0.0, 0.0], [0.3, 0.1, -0.5, -0.9, -0.5, 0.45, 0.9, 0.0, -2.3]],
+	"load_air": [[0.0, 2.4, -2.9, 0.0, -0.3, -0.25, 0.0, 0.0, 0.0]],
+}
+
+## Setzt Arme, Schultern und Körper auf den Punkt der Bahn zur Zeit t. Ergebnis: Neigung.
+func _follow_path(path: Array, t: float, w: float, shiver := 0.0) -> float:
+	var i := 0
+	while i < path.size() - 1 and t > path[i + 1][0]:
+		i += 1
+	var a: Array = path[i]
+	var b: Array = path[mini(i + 1, path.size() - 1)]
+	var k := 1.0 if a == b else smoothstep(0.0, 1.0, clampf((t - a[0]) / (b[0] - a[0]), 0.0, 1.0))
+	var v := range(9).map(func(n): return lerpf(a[n], b[n], k))
+	deep = v[6]
+	position.y += v[7]
+	rotation.y = v[8]
+	torso.rotation.y = lerpf(torso.rotation.y, v[3], w)
+	for n in 2:
+		var s := -1.0 if n == 0 else 1.0
+		_to(arm[n], Vector3(v[2] + shiver, -s * 0.55, 0), w)
+		_to(elbow[n], Vector3(v[4], 0, 0), w)
+	_grip(0, v[1] + shiver, w, -0.35)
+	return v[5]
 
 ## Beide Hände am Stiel. up = Winkel des Hammers, raise = Winkel der Arme.
 func _hammer_pose(up: float, raise: float, w: float) -> void:
@@ -832,7 +937,7 @@ func _wave_scarf(p: Player, now: float, w: float) -> void:
 func _glow(p: Player, now: float) -> void:
 	var boost := p.overdrive > 0.0
 	for f in flames:
-		f.visible = (p.state == "dodge" and weapon != "sword") or boost or p.sprinting
+		f.visible = (p.state == "dodge" and weapon != "sword") or boost or p.sprinting or p.height > 0.5
 		f.scale = Vector3(1, randf_range(0.8, 1.25) * (1.3 if p.state == "dodge" else 0.7), 1)
 	if weapon == "blades":
 		edge_mat.albedo_color = Color.WHITE
@@ -857,8 +962,8 @@ func _glow(p: Player, now: float) -> void:
 		var hot := p.power if p.state == "attack" and not p.attack_done else (1.0 if p.state == "revenge" else 0.0)
 		edge_mat.albedo_color = Color.WHITE * (1.0 + 0.7 * hot + (0.3 * sin(now * 9.0) if p.skill_ready() else 0.0))
 		return
-	for i in 3:
-		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter >= i + 1 else Kit.FRAME
+	for i in 4:
+		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter >= i + 0.99 else Kit.FRAME
 
 ## Ladung am Hammerkopf: Farbe und Größe je Stufe.
 func show_heat(level: int, color: Color) -> void:

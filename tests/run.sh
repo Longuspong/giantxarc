@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 tmp=$(mktemp -d)
 pids=()
-for part in welt jagd nest basis zwei waffen kampf pruefstand marder schmiede; do
+for part in welt jagd nest basis zwei waffen kampf pruefstand marder schmiede kombos; do
 	XDG_DATA_HOME="$tmp/$part" timeout 170 "${GODOT:-godot}" --headless --fixed-fps 60 -s tests/bot.gd -- --part=$part > "$tmp/$part.log" 2>&1 &
 	pids+=($!)
 done
