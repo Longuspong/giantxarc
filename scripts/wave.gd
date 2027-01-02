@@ -1,7 +1,7 @@
 class_name Wave
 extends Node3D
 ## Energiewelle des Schwerts (Rupture Stance): läuft als breiter werdende Sichel nach vorn
-## und trifft jeden Gegner einmal. Die große Druckwelle von 0.6 kommt mit einem späteren Schwert.
+## und trifft Kleinvieh einmal und beim Giant jede Stelle auf ihrem Weg einmal. Die große Druckwelle von 0.6 kommt mit einem späteren Schwert.
 
 var game
 var dir := Vector3(0, 0, 1)
@@ -42,11 +42,15 @@ func _grow() -> void:
 
 func _physics_process(delta: float) -> void:
 	dist += Weapons.WAVE_SPEED * delta
-	for t in game.critters.duplicate() + game.world.bosses:
-		if t in done:
-			continue
-		if t.take_hit(position, dir, hit.merged({"reach": dist}, true)):
-			done.append(t)
+	var now := hit.merged({"reach": dist}, true)
+	for c in game.critters.duplicate():
+		if not c in done and c.take_hit(position, dir, now):
+			done.append(c)
+	for b in game.world.bosses:
+		for place in b.touched(position, dir, now):
+			if not [b, place] in done:
+				done.append([b, place])
+				b.take_hit(position, dir, now.merged({"only": place}))
 	_grow()
 	if dist >= far:
 		queue_free()

@@ -2,6 +2,7 @@ extends SceneTree
 ## Regeln gegen Power Creep, siehe docs/plan.md. Rechnet nur mit den Daten, ohne Spiel:
 ## godot --headless -s tests/balance.gd
 ## Regel 1 (Fehler): Keine Waffe darf eine andere in jedem Wert erreichen und in einem schlagen.
+## Haltungen (Fehler): Jede muss in ihrem Fach die beste sein, aber höchstens STANCE_MAX mal so gut wie ohne.
 ## Regel 4 (Warnung): Jagddauer mehr als 10 % neben dem Ziel. Kernwaffen sollen 15 % schneller erlegen.
 
 ## Übliche Schlagfolgen je Waffe: [Liste, Nummer]. "dash" = beide Dashs, "charge" = Ladestufe.
@@ -14,6 +15,8 @@ const AIM := 0.55        # so viel landet auf der passenden Stelle, der Rest ver
 const UPTIME := 0.62     # Anteil der Zeit, in der man wirklich zuschlägt
 const CORE_LEAD := 0.85
 const WEAPON_LEVEL := 1.24   # mittlere Stufe (+3)
+const STANCE_MAX := 1.5
+const WAVE_PLACES := 2.5     # so viele Stellen trifft eine Energiewelle im Mittel
 
 ## Schläge mit Dauer, Schaden je Art und Wucht.
 func _strikes(weapon: String) -> Array:
@@ -65,9 +68,25 @@ func _metrics(weapon: String) -> Dictionary:
 		m[k] /= time
 	for a in Weapons.LIGHT[weapon]:
 		m["Abbrechen"] += float(a.get("cancel", false)) / Weapons.LIGHT[weapon].size()
-	if weapon == "hammer":
-		m["Unterbrechen"] = 0.05   # nur der Impuls
 	return m
+
+## Was eine Haltung je Sekunde schafft, mit der jeweils besseren Taste: Leben am Rumpf und an offenen Stellen, Schaden an Teilen.
+func _stance(stance: Dictionary) -> Dictionary:
+	var out := {"Rumpf": 0.0, "offen": 0.0, "✂": 0.0, "◆": 0.0}
+	for kind in ["attack", "heavy"]:
+		var time := 0.0
+		var sum := {"Rumpf": 0.0, "offen": 0.0, "✂": 0.0, "◆": 0.0}
+		for a in Weapons.moves("sword", kind, stance):
+			time += (a.windup + a.recover * 0.5) / (stance.get("light_speed", 1.0) if kind == "attack" else 1.0)
+			var mix: Dictionary = stance.get("mix", a.mix)
+			var n: float = 1.0 + (stance.get("wave", 0.0) * WAVE_PLACES if kind == "heavy" else 0.0)
+			sum["Rumpf"] += Damage.deal(a.damage, mix, "body").life * n
+			sum["offen"] += Damage.deal(a.damage, mix, "open").life * n
+			sum["✂"] += Damage.deal(a.damage, mix, "part", "sever").part * n
+			sum["◆"] += Damage.deal(a.damage, mix, "part", "break").part * n
+		for k in out:
+			out[k] = maxf(out[k], sum[k] / time)
+	return out
 
 ## Jagddauer im Mittel: Jeder Schlag landet zu AIM auf dem passenden Ziel, sonst irgendwo.
 func _hunt(weapon: String, id: String) -> Dictionary:
@@ -102,6 +121,9 @@ func _hunt(weapon: String, id: String) -> Dictionary:
 					lost += 1
 	return {"time": t, "parts": lost}
 
+func _rounded(d: Dictionary) -> String:
+	return ", ".join(d.keys().map(func(k): return "%s %d/s" % [k, d[k]]))
+
 func _initialize() -> void:
 	var failed := false
 	var all := {}
@@ -116,6 +138,19 @@ func _initialize() -> void:
 			if keys.all(func(k): return all[a][k] >= all[b][k] - 0.001) and keys.any(func(k): return all[a][k] > all[b][k] + 0.001):
 				print("Regel 1: %s ist in allem besser als %s: FEHLER" % [a, b])
 				failed = true
+	var plain := _stance({})
+	print("  Ohne Haltung: %s" % [_rounded(plain)])
+	var strong := {"speed": "✂", "rupture": "◆", "energy": "offen"}
+	var got := {}
+	for st in Weapons.STANCES.values():
+		got[st.id] = _stance(st)
+		print("  %s: %s" % [st.name, _rounded(got[st.id])])
+	for id in strong:
+		var job: String = strong[id]
+		var gain: float = got[id][job] / plain[job]
+		if got.values().any(func(o): return o[job] > got[id][job] + 0.1) or gain > STANCE_MAX or gain < 1.1:
+			print("Haltung %s in ihrem Fach (%s) %.2f-mal so gut wie ohne: FEHLER" % [id, job, gain])
+			failed = true
 	for id in Giants.DEFS:
 		var times := {}
 		var base := 0.0

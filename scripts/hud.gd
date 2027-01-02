@@ -109,7 +109,7 @@ func _practice_board(at: Vector2, bw: float) -> void:
 			continue
 		_plate(Rect2(at.x - 14, at.y, bw + 28, 78))
 		_text(at + Vector2(0, 24), "PRÜFSTAND", 16)
-		_text(at + Vector2(110, 24), b.verdict if b.verdict else {"blades": "Leuchtet der Ring: Er zählt als offen", "sword": "Leuchtet der Ring: schwer schlagen", "hammer": "Leuchtet der Ring: Impuls zünden"}[game.player.weapon], 16, Color("12806c"))
+		_text(at + Vector2(110, 24), b.verdict if b.verdict else {"blades": "Leuchtet der Ring: Er zählt als offen", "sword": "Leuchtet der Ring: schwer schlagen", "hammer": "Leuchtet der Ring: schwer schlagen"}[game.player.weapon], 16, Color("12806c"))
 		var out: Dictionary = b.readout()
 		var x := at.x
 		for type in out:

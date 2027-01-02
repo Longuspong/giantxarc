@@ -9,6 +9,8 @@ const LINE := 18.0        # Länge von Sturm und Strahl
 const FALL := 6.0         # so lange liegt er nach einer Unterbrechung
 const AIM_RANGE := 7.5    # bis hier dreht sich ein Schlag zu ihm
 const TEACH := 3          # so oft zeigt ein neuer Angriff noch seine Fläche
+const TOO_SOON := 0.4     # so lange nach Beginn des Aufladens zählt noch kein Schlag: nur gezieltes Unterbrechen
+const TRACE := 3          # alle so viele Bilder folgen die Umrisse der Pose
 
 var id := "rammbock"
 var alpha := false
@@ -35,6 +37,8 @@ var severed := 0
 var repeats := 0           # noch folgende Wiederholungen eines Angriffs
 var fresh := true          # erstes Ausholen; nur das lässt sich unterbrechen
 var tried := false         # jemand hat versucht, das Aufladen zu unterbrechen
+var ready_shown := false   # das Zeichen zum Unterbrechen war schon da
+var dazed := false         # Betäubung voll, fällt aber erst nach dem laufenden Angriff
 var passes := 0            # Schwenks des Strahls
 var hop_wait := 2.0
 var hop_dir := Vector3.ZERO
@@ -54,7 +58,13 @@ var base_ring: MeshInstance3D
 var rig := {}              # bewegliche Glieder, siehe models.gd
 var spots := {}            # Teil -> leuchtende offene Stelle
 var glows := {}            # Stelle -> Leuchthülle {"mat", "nodes"}
-var marks := {}            # Stelle -> Farbe: das träfe der nächste Schlag
+var marks := {}            # Stellen, die der nächste Schlag träfe -> true
+var signs := {}            # Stelle -> kleines Zeichen darüber (✂ oder ◆)
+var sources := {}          # Stelle -> Gruppen von Netzen, siehe Outline.group()
+var shapes := {}           # Stelle -> {"polys", "mid", "far"}, Umrisse im eigenen Raum
+var solid := []            # Vielecke, in die der Spieler nicht hineinläuft
+var half_width := 1.0
+var drawing: MeshInstance3D  # Umrisse auf dem Boden, nur zum Testen
 var hits := 0
 var open_hits := 0
 var crits := 0
@@ -76,9 +86,14 @@ func _ready() -> void:
 	body = Node3D.new()
 	add_child(body)
 	Models.build(self)
+	_find_sources()
 	for part in parts:
 		if parts[part].get("open", false):
 			_break(part, true)
+	_trace()
+	for poly in solid:
+		for v in poly:
+			half_width = maxf(half_width, absf(v.x))
 	if def.has("practice"):
 		state = "walk"
 
@@ -102,24 +117,128 @@ func _to_world(local: Vector3) -> Vector3:
 
 # ---------------------------------------------------------------- Treffer
 
-## Treffbare Stellen: Name -> [Ort, Radius].
-func _places() -> Dictionary:
-	var out := {"body": [position, radius]}
+## Welche Netze gehören zu welcher Stelle? rig.hull = fester Körper, rig.limbs = treffbar, aber man kann hindurch.
+func _find_sources() -> void:
+	var own := []
 	for part in parts:
-		if not covered(part) and not gone(part):
-			out[part] = [_to_world(parts[part].offset), 0.9 * size]
-	return out
+		own += parts[part].nodes
+	var roots: Array = rig.hull.map(func(g): return g[0]) + rig.get("limbs", []).map(func(g): return g[0]) + rig.get("skip", [])
+	var groups := func(list: Array) -> Array:
+		return list.map(func(g): return Outline.group(g, own + roots.filter(func(n): return not n in g)))
+	sources["hull"] = groups.call(rig.hull)
+	sources["limbs"] = groups.call(rig.get("limbs", []))
+	for part in parts:
+		sources[part] = [Outline.group(parts[part].nodes, own.filter(func(n): return not n in parts[part].nodes))]
 
-## Abstand eines Schlags zu einer Stelle; INF, wenn sie nicht im Schlagkegel liegt.
+## Umrisse aus der laufenden Pose nachziehen.
+func _trace() -> void:
+	var frame := Transform3D(Basis(Vector3.UP, rotation.y), position).affine_inverse()
+	var trace := func(groups: Array, grow := 0.0) -> Array: return groups.map(func(g): return Outline.hull(g, frame, grow))
+	var found := {"body": trace.call(sources.hull)}
+	solid = found.body.duplicate()
+	found.body += trace.call(sources.limbs)
+	for part in parts:
+		if gone(part):
+			continue
+		if broken(part):  # offene Stelle: rund um das Leuchtzeichen
+			var at: Vector3 = frame * spots[part].global_position
+			found[part] = [Outline.disc(Vector2(at.x, at.z), 0.7 * size)]
+			continue
+		var polys: Array = trace.call(sources[part], 0.2)
+		# Was noch unter einem anderen Teil steckt, zählt zu diesem: Schweif -> erst die Spitze.
+		var place: String = parts[part].after if covered(part) else part
+		found[place] = found.get(place, []) + polys
+		if parts[part].kind == "break":
+			solid += trace.call(sources[part])
+	solid = Outline.merge(solid)
+	shapes.clear()
+	for place in found:
+		var all := PackedVector2Array()
+		for poly in found[place]:
+			all.append_array(poly)
+		var box := Rect2(all[0], Vector2.ZERO)
+		for v in all:
+			box = box.expand(v)
+		shapes[place] = {"polys": found[place], "mid": box.get_center(), "far": box.size.length() * 0.5}
+	if game.save.settings.get("outlines", false) or drawing:
+		_draw_outlines()
+
+## Trefferzonen auf den Boden zeichnen (Einstellung zum Testen).
+func _draw_outlines() -> void:
+	if drawing == null:
+		drawing = MeshInstance3D.new()
+		drawing.mesh = ImmediateMesh.new()
+		drawing.material_override = Kit.batch_mat("glow")
+		drawing.material_override.no_depth_test = true
+		drawing.top_level = true
+		add_child(drawing)
+	drawing.visible = game.save.settings.outlines and state != "dead"
+	drawing.global_transform = Transform3D(Basis(Vector3.UP, rotation.y), position + Vector3(0, 0.08, 0))
+	var mesh: ImmediateMesh = drawing.mesh
+	mesh.clear_surfaces()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for place in shapes:
+		var color: Color = Kit.PLAYER if place == "body" else (Kit.ENEMY if broken(place) else (Damage.COLORS.slash if parts[place].kind == "sever" else Damage.COLORS["break"]))
+		for poly in shapes[place].polys:
+			for i in poly.size() - 1:
+				var side: Vector2 = (poly[i + 1] - poly[i]).normalized().orthogonal() * 0.05
+				var q := [poly[i] - side, poly[i] + side, poly[i + 1] + side, poly[i + 1] - side]
+				for k in [0, 1, 2, 0, 2, 3]:
+					mesh.surface_set_color(color)
+					mesh.surface_add_vertex(Vector3(q[k].x, 0, q[k].y))
+	mesh.surface_end()
+
+func _local(at: Vector3) -> Vector2:
+	var l := (at - position).rotated(Vector3.UP, -rotation.y)
+	return Vector2(l.x, l.z)
+
+func _local_dir(dir: Vector3) -> Vector2:
+	var l := dir.rotated(Vector3.UP, -rotation.y)
+	return Vector2(l.x, l.z)
+
+## Punkt einer Stelle in der Welt.
+func spot_of(place: String) -> Vector3:
+	var mid: Vector2 = shapes[place].mid
+	return position + Vector3(mid.x, 0, mid.y).rotated(Vector3.UP, rotation.y)
+
+## Abstand eines Schlags zum Umriss einer Stelle; INF, wenn sie nicht im Schlagkegel liegt.
 ## hit.to = Ende einer Strecke (Schnitt-Dash), sonst zählt der Kegel vor from.
-func _gap(place: Array, from: Vector3, dir: Vector3, hit: Dictionary) -> float:
-	var to := Kit.flat(place[0] - from)
+func _gap(place: String, from: Vector3, dir: Vector3, hit: Dictionary) -> float:
+	var at := _local(from)
+	var shape: Dictionary = shapes[place]
+	var best := INF
 	if hit.has("to"):
-		return Kit.flat(place[0] - Geometry3D.get_closest_point_to_segment(Kit.flat(place[0]), Kit.flat(from), Kit.flat(hit.to))).length() - place[1]
-	var d := to.length()
-	if hit.arc < 360 and d > place[1] and dir.angle_to(to) > deg_to_rad(hit.arc * 0.5) + asin(place[1] / d) * 0.6:
-		return INF
-	return d - place[1]
+		for poly in shape.polys:
+			best = minf(best, Outline.path_gap(poly, at, _local(hit.to)))
+		return best
+	if at.distance_to(shape.mid) - shape.far > hit.get("reach", INF):
+		return INF  # viel zu weit weg, Rechnung sparen
+	for poly in shape.polys:
+		best = minf(best, Outline.cone_gap(poly, at, _local_dir(dir), deg_to_rad(hit.arc * 0.5)))
+	return best
+
+## Abstand des Spielers zum festen Körper, für Sturm und Sprünge.
+func _touching(at: Vector3) -> float:
+	var l := _local(at)
+	return solid.reduce(func(best, poly): return minf(best, Outline.gap(poly, l)), INF)
+
+## Spieler aus dem Umriss schieben, zügig statt mit einem Sprung.
+func _push_out(player: Player, delta: float) -> void:
+	if player.state == "dodge":
+		return
+	var at := _local(player.position)
+	var away := Vector2.ZERO
+	var depth := 0.0
+	for poly in solid:
+		var edge := Outline.nearest(poly, at)
+		var in_it := Outline.inside(poly, at)
+		var d := Player.RADIUS + (edge.distance_to(at) if in_it else -edge.distance_to(at))
+		if d > depth:
+			depth = d
+			away = (edge - at if in_it else at - edge).normalized()
+	if depth > 0.0:
+		var dir := Vector3(away.x, 0, away.y).rotated(Vector3.UP, rotation.y)
+		player.position += dir * minf(depth, 16.0 * delta)
 
 ## Die Schadensart sucht sich ihr Ziel: Kern offene Stellen, Schnitt und Bruch ihre Teile.
 func _suits(place: String, type: String) -> bool:
@@ -140,37 +259,60 @@ func _score(place: String, type: String) -> float:
 		return 0.8  # Teile liegen außen, der Rumpf dahinter
 	return -1.0 if broken(place) else 0.0
 
-## Welche Stelle trifft dieser Schlag? "" = keine.
+## Welche Stelle trifft dieser Schlag? "" = keine. Liegen mehrere gleich gut, zählt die Mitte des Schlags.
 func pick(from: Vector3, dir: Vector3, hit: Dictionary, type: String) -> String:
 	var best := ""
 	var best_d := INF
-	var places := _places()
-	for place in places:
-		var gap := _gap(places[place], from, dir, hit)
-		if gap <= hit.reach and gap + _score(place, type) < best_d:
-			best_d = gap + _score(place, type)
+	var at := _local(from)
+	var look := _local_dir(dir)
+	for place in shapes:
+		var gap := _gap(place, from, dir, hit)
+		if gap > hit.reach:
+			continue
+		var d := gap + _score(place, type)
+		if place != "body" and not hit.has("to"):
+			d += 0.8 * absf(look.angle_to(shapes[place].mid - at))
+		if d < best_d:
+			best_d = d
 			best = place
 	return best
 
-func in_reach(from: Vector3, reach: float) -> bool:
-	return state != "dead" and _places().values().any(func(p): return _gap(p, from, Vector3.ZERO, {"arc": 360}) <= reach)
+## Alle Stellen, die ein Schlag überstreicht (Energiewelle).
+func touched(from: Vector3, dir: Vector3, hit: Dictionary) -> Array:
+	return [] if state == "dead" else shapes.keys().filter(func(p): return _gap(p, from, dir, hit) <= hit.reach)
 
-## Zielhilfe: [Wertung, Ort] der besten Stelle; der Stick schränkt auf seine Richtung ein.
-func aim_spot(from: Vector3, stick: Vector3, type: String, reach: float) -> Array:
+func in_reach(from: Vector3, reach: float) -> bool:
+	return state != "dead" and shapes.keys().any(func(p): return _gap(p, from, Vector3.ZERO, {"arc": 360, "reach": reach}) <= reach)
+
+## Zielhilfe: [Wertung, Richtung] zur besten Stelle, sonst [].
+## Ohne Stick sucht sie frei. Mit Stick schlägt man dahin, wohin man drückt; nur eine passende Stelle
+## bis help Grad daneben zieht den Schlag noch zu sich.
+func aim_spot(from: Vector3, stick: Vector3, type: String, reach: float, help := 180.0) -> Array:
 	var best := []
-	var places := _places()
-	for place in places:
-		var to := Kit.flat(places[place][0] - from)
-		var gap: float = to.length() - places[place][1]
+	var at := _local(from)
+	for place in shapes:
+		var shape: Dictionary = shapes[place]
+		var gap := _gap(place, from, Vector3.ZERO, {"arc": 360, "reach": AIM_RANGE})
 		if gap > AIM_RANGE:
 			continue
+		var aim: Vector2 = shape.mid
+		if place == "body":  # großer Umriss: die nächste Kante, nicht die Mitte
+			var edges: Array = shape.polys.map(func(poly): return Outline.nearest(poly, at))
+			edges.sort_custom(func(a, b): return a.distance_to(at) < b.distance_to(at))
+			aim = edges[0]
 		var score := gap + _score(place, type) if gap <= reach else 50.0 + gap + (0.0 if place == "body" else 1.0)
-		if stick != Vector3.ZERO and to.length() > places[place][1]:
-			if stick.angle_to(to) > deg_to_rad(65):
+		if stick != Vector3.ZERO:
+			var look := _local_dir(stick)
+			var off: float = shape.polys.reduce(func(m, poly): return minf(m, Outline.off_angle(poly, at, look)), PI)
+			if gap > reach or not _suits(place, type) or off > deg_to_rad(help):
 				continue
-			score += stick.angle_to(to) * 2.0
+			score += off * 2.0
 		if best.is_empty() or score < best[0]:
-			best = [score, places[place][0]]
+			var way := aim - at if aim.distance_to(at) > 0.05 else -at
+			var dir := Vector3(way.x, 0, way.y).rotated(Vector3.UP, rotation.y).normalized()
+			if stick != Vector3.ZERO:  # nie weiter als erlaubt vom Stick weg
+				dir = stick.rotated(Vector3.UP, clampf(stick.signed_angle_to(dir, Vector3.UP), -deg_to_rad(help), deg_to_rad(help)))
+			best = [score, dir]
 	return best
 
 ## hit = Werte des Schlags, siehe Player._make_hit().
@@ -178,8 +320,9 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	if state == "dead":
 		return false
 	var type := Damage.main_type(hit.mix)
-	var best := pick(from, dir, hit, type)
-	if best == "":
+	# only = genau diese Stelle (Energiewelle geht durch mehrere).
+	var best: String = hit.only if hit.has("only") else pick(from, dir, hit, type)
+	if not shapes.has(best):
 		return false
 	notice()
 	hits += 1
@@ -188,7 +331,7 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	var intact: bool = best != "body" and not broken(best)
 	# Ein aufladendes Teil zählt solange als offene Stelle.
 	var open: bool = best == weak_spot() or (best != "body" and not intact)
-	var where: Vector3 = _places()[best][0]
+	var where := spot_of(best)
 	var element: String = parts[best].element if intact else def.element
 	var dealt := Damage.deal(hit.damage, hit.mix, "open" if open else ("part" if intact else "body"), parts[best].kind if intact else "", hit.element, element)
 	var boost := 1.25 if state == "down" else 1.0
@@ -196,7 +339,7 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 		game.count(Damage.NAMES[t].to_lower(), dealt.by[t] * boost)
 	var push: float = hit.stagger
 	var color: Color = Damage.COLORS[type]
-	if hit.get("interrupts", false) and charging():
+	if hit.get("interrupts", false) and can_interrupt():
 		_interrupted()
 	if intact:
 		var p: Dictionary = parts[best]
@@ -217,7 +360,8 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	_note(type, dealt.by, boost)
 	hp -= total
 	flash = 0.1
-	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open or hit.crit else "%d") % maxf(1.0, total), color, 2 if hit.crit else (1 if open else 0))
+	# Jeder Schlag macht ein wenig von allem; gezeigt wird nur die Art mit dem meisten Schaden.
+	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open or hit.crit else "%d") % maxf(1.0, dealt.by.values().max() * boost), color, 2 if hit.crit else (1 if open else 0))
 	_add_stagger(push)
 	_check_life()
 	return true
@@ -235,6 +379,7 @@ func _break(part: String, silent := false) -> void:
 		var w := Kit.box(body, Vector3(0.5, 0.5, 0.5), Kit.ENEMY, spot, 0.04, true)
 		w.rotation = Vector3(0.7, 0.7, 0)
 		spots[part] = w
+	_trace()
 	if silent:
 		return
 	game.part_broken(self, part)
@@ -259,10 +404,17 @@ func _check_life() -> void:
 func _add_stagger(amount: float) -> void:
 	if state == "down" or def.has("practice"):
 		return
-	stagger += amount
+	stagger = minf(stagger + amount, def.stagger)
 	if stagger >= def.stagger:
-		game.count("betaeubt")
-		knock_down(4.0, "BETÄUBT")
+		# Abbrechen lassen sich nur aufgeladene Angriffe: Alles andere bringt er zu Ende und fällt danach.
+		if state in ["windup", "active"]:
+			dazed = true
+		else:
+			_daze()
+
+func _daze() -> void:
+	game.count("betaeubt")
+	knock_down(4.0, "BETÄUBT")
 
 func knock_down(time: float, text: String) -> void:
 	clear_telegraphs()
@@ -270,18 +422,27 @@ func knock_down(time: float, text: String) -> void:
 	timer = max(time, timer) if state == "down" else time
 	state = "down"
 	stagger = 0.0
+	dazed = false
 	repeats = 0
 	game.popup(position, text, Kit.SHIELD)
 
 # ---------------------------------------------------------------- Unterbrechen
 
-## Lädt er gerade sichtbar auf? Nur dann lässt er sich unterbrechen.
+## Lädt er gerade sichtbar auf?
 func charging() -> bool:
 	return state == "windup" and fresh and move.has("glow")
 
-## Die leuchtende Stelle beim Aufladen, sonst "".
+## Mitten im Sprung (Drahtmarder)?
+func jumping() -> bool:
+	return state == "active" and move.get("air", false)
+
+## Nur jetzt lässt er sich unterbrechen: beim Aufladen, sobald es hell leuchtet, und im Sprung.
+func can_interrupt() -> bool:
+	return jumping() or (charging() and move.windup - timer >= TOO_SOON)
+
+## Die leuchtende Stelle, sonst "".
 func shining() -> String:
-	return move.glow if charging() else ""
+	return move.get("glow", "legs") if charging() or jumping() else ""
 
 ## Diese Stelle zählt beim Aufladen als offen.
 func weak_spot() -> String:
@@ -292,11 +453,12 @@ func tried_to_interrupt(from: Vector3) -> void:
 	tried = tried or (charging() and Kit.flat(from - position).length() < radius + 6.0)
 
 func _interrupted(longer := 1.0) -> void:
-	var after := snappedf(move.windup - timer, 0.01)
-	game.count("unterbrochen")
-	GameLog.add("unterbrochen", {"gegner": tag(), "angriff": move.log, "nach": after})
+	var air := jumping()
+	var after := snappedf(move.windup - timer, 0.01) if not air else 0.0
+	game.count("abgefangen" if air else "unterbrochen")
+	GameLog.add("unterbrochen", {"gegner": tag(), "angriff": move.log, "sprung": true} if air else {"gegner": tag(), "angriff": move.log, "nach": after})
 	tried = false
-	knock_down(def.get("fall", FALL) * longer, "UNTERBROCHEN")
+	knock_down(def.get("fall", FALL) * longer, "ABGEFANGEN" if air else "UNTERBROCHEN")
 	verdict = "Unterbrochen nach %.1f s" % after
 	game.burst(position + Vector3(0, 1.8 * size, 0), Kit.PHASE, 22)
 	game.ring(position, radius + 2.0, Kit.PHASE)
@@ -324,7 +486,7 @@ func impulse(from: Vector3, reach: float, part_damage := 0.0, longer := 1.0) -> 
 				parts[part].hp -= part_damage
 				if parts[part].hp <= 0.0:
 					_break(part)
-	if charging():
+	if can_interrupt():
 		_interrupted(longer)
 	else:
 		_add_stagger(Weapons.IMPULSE.stagger)
@@ -358,25 +520,45 @@ func _shell(place: String) -> Dictionary:
 		glows[place] = {"mat": mat, "nodes": nodes}
 	return glows[place]
 
+## Am Giant leuchtet immer nur eines: türkis = jetzt unterbrechen. Erst matt, dann hell und ohne Flackern.
+## Offene Stellen sind ruhig orange. Was der nächste Schlag träfe, zeigt ein kleines Zeichen wie in der Teileliste.
 func _update_glow() -> void:
-	var now := Time.get_ticks_msec() * 0.001
 	var hot := shining()
 	if hot != "":
 		_shell(hot)
-	for place in marks:
-		_shell(place)
+	var now_ := can_interrupt()
+	if now_ and not ready_shown and not jumping():
+		game.ring(position, radius + 1.6, Kit.PHASE)
+	ready_shown = now_
+	base_ring.material_override.albedo_color = Kit.PHASE if now_ else Kit.ENEMY
 	for place in glows:
 		var color := Color(Kit.PHASE, 0.0)
 		if place == hot:
-			var k := clampf(1.0 - timer / move.windup, 0.0, 1.0)
-			color = Color(Kit.PHASE.lerp(Color.WHITE, k * 0.6), 0.35 + 0.5 * k + 0.12 * sin(now * (14.0 + 20.0 * k)))
-		elif marks.has(place):
-			color = Color(marks[place], 0.24 + 0.08 * sin(now * 6.0))
+			color = Color(Kit.PHASE.lerp(Color.WHITE, 0.25), 0.85) if now_ else Color(Kit.PHASE, 0.25)
 		for n in glows[place].nodes:
 			n.visible = color.a > 0.0
 		glows[place].mat.albedo_color = color
 	for part in spots:
-		spots[part].scale = Vector3.ONE * (1.0 + 0.25 * sin(now * 8.0) + (0.25 if marks.has(part) else 0.0))
+		spots[part].scale = Vector3.ONE * (1.5 if marks.has(part) else 1.1)
+	for place in parts:
+		var on: bool = marks.has(place) and not broken(place)
+		if on and not signs.has(place):
+			var l := Label3D.new()
+			l.text = "✂" if parts[place].kind == "sever" else "◆"
+			l.modulate = Color.WHITE
+			l.outline_modulate = Kit.INK
+			l.font_size = 72
+			l.outline_size = 20
+			l.pixel_size = 0.008
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			l.top_level = true
+			add_child(l)
+			signs[place] = l
+		if signs.has(place):
+			signs[place].visible = on
+			if on:
+				signs[place].global_position = spot_of(place) + Vector3(0, def.get("spot_height", 1.7) * size + 1.1, 0)
 
 # ---------------------------------------------------------------- Prüfstand
 
@@ -428,15 +610,19 @@ func _practice(delta: float) -> void:
 				glows.erase(part)
 				for n in p.nodes:
 					n.visible = true
-	var off := Kit.flat(game.player.position - position)
-	if off.length() < radius + Player.RADIUS and game.player.state != "dodge":
-		game.player.position = position + off.normalized() * (radius + Player.RADIUS)
+				_trace()
+	_push_out(game.player, delta)
 	Models.animate(self, delta)
+	_follow_pose()
 
 func _die() -> void:
 	hp = 0.0
 	clear_telegraphs()
 	state = "dead"
+	for l in signs.values():
+		l.visible = false
+	if drawing:
+		drawing.visible = false
 	body.rotation.z = 0.35
 	body.position.y = -0.5
 	core.visible = false
@@ -446,6 +632,10 @@ func _die() -> void:
 
 # ---------------------------------------------------------------- Verhalten
 
+func _follow_pose() -> void:
+	if Engine.get_physics_frames() % TRACE == get_index() % TRACE:
+		_trace()
+
 func _physics_process(delta: float) -> void:
 	if state == "dead":
 		return
@@ -454,7 +644,6 @@ func _physics_process(delta: float) -> void:
 	core.material_override.albedo_color = Color.WHITE if flash > 0.0 else (Kit.DANGER if overclock else Kit.ENEMY)
 	if game.over:
 		return
-	base_ring.material_override.albedo_color = Kit.PHASE if charging() else Kit.ENEMY
 	if def.has("practice"):
 		_practice(delta)
 		return
@@ -515,7 +704,9 @@ func _physics_process(delta: float) -> void:
 			_run_active(delta, rate, player)
 		"recover":
 			timer -= delta * rate
-			if timer <= 0.0:
+			if dazed:
+				_daze()
+			elif timer <= 0.0:
 				state = "walk"
 				timer = rng.randf_range(def.pause[0], def.pause[1])
 		"down":
@@ -525,16 +716,14 @@ func _physics_process(delta: float) -> void:
 				timer = 0.8
 
 	position = game.world.confine(position, radius, room)
-	# Spieler nicht im Rumpf stehen lassen, aber zügig hinausschieben statt zu springen.
-	var off := Kit.flat(player.position - position)
-	if off.length() < radius + Player.RADIUS and player.state != "dodge":
-		player.position = player.position.move_toward(position + off.normalized() * (radius + Player.RADIUS), 16.0 * delta)
+	_push_out(player, delta)
 	Models.animate(self, delta)
+	_follow_pose()
 
 ## Eigenart Rammbock: schneller, aber nur für eine Weile; danach überhitzt er kurz.
 func _update_overclock(delta: float) -> void:
 	heat -= delta
-	if state == "roam" or heat > 0.0:
+	if state == "roam" or heat > 0.0 or (overclock and state in ["windup", "active"]):
 		return
 	if overclock:
 		overclock = false
@@ -668,7 +857,7 @@ func _wind_up(time: float) -> void:
 			_tele(Kit.sector(game.world, 0.0, LINE, move.sweep, red), position)
 			_place_area()
 		"dash", "beam":
-			var wide := radius * 2.4 if move.shape == "dash" else 1.6
+			var wide := half_width * 2.0 if move.shape == "dash" else 1.6
 			for a in move.get("fan", [0.0]):
 				_tele(Kit.box(game.world, Vector3(wide, 0.02, _length()), red, Vector3.ZERO, 0.0), position)
 			_place_area()
@@ -805,7 +994,7 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 	position += _forward() * step
 	charge_left -= step
 	pace = move.speed
-	if not charge_hit and Kit.flat(player.position - position).length() < radius + 1.0:
+	if not charge_hit and _touching(player.position) < Player.RADIUS + 0.1:
 		charge_hit = true
 		_hurt(position - _forward())
 	# Lockt man ihn in einen Pylon, betäubt er sich selbst.

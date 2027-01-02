@@ -3,11 +3,13 @@ class_name Weapons
 ## Angriff: windup/recover in s, damage, mix (Anteile der Schadensarten, siehe damage.gd),
 ## stagger (Wucht), range, arc (Grad), lunge (Vorwärtsschritt in m), pose (Haltung in monarc.gd).
 ## cancel = per Ausweichen abbrechbar, interrupts = unterbricht aufgeladene Giant-Angriffe.
+## aim = so viele Grad neben dem Stick zieht ein passendes Teil den Schlag noch zu sich.
 
-const SLASH := {"slash": 1.0}
-const BREAK := {"break": 1.0}
-const CORE := {"core": 1.0}
-const SMASH := {"break": 0.75, "core": 0.25}
+## Jeder Schlag macht wenigstens ein bisschen Schnitt und Bruch.
+const SLASH := {"slash": 0.85, "break": 0.15}
+const BREAK := {"break": 0.85, "slash": 0.15}
+const CORE := {"core": 0.8, "slash": 0.1, "break": 0.1}
+const SMASH := {"break": 0.7, "core": 0.2, "slash": 0.1}
 
 ## move = Tempo mit gezogener Waffe, run = mit weggesteckter. crit = Grundchance, gain = Leiste je Treffer,
 ## skill = Beschriftung der Fähigkeit, chain = leichte und schwere Angriffe teilen sich eine Kombo.
@@ -16,19 +18,19 @@ const DEFS := {
 		"name": "Doppelklingen", "short": "Klingen", "element": "titan",
 		"desc": "Kernschaden, immer in Bewegung. Ausweichen ist ein Schnitt-Dash: Er trennt Teile ab, schützt aber nicht. Trifft er, ist ein zweiter frei.\nFähigkeit: Überladen (schneller, mehr Krits).",
 		"meter_name": "ÜBERLADUNG", "meter_max": 100.0, "gain": 3.0, "skill": "ÜBERLADEN",
-		"move": 6.4, "run": 7.2, "crit": 0.2, "chain": false, "heavy": false,
+		"move": 6.4, "run": 7.2, "crit": 0.2, "chain": false, "heavy": false, "aim": 55.0,
 	},
 	"sword": {
 		"name": "Trennschwert", "short": "Schwert", "element": "titan",
 		"desc": "Leicht trennt ab, schwer bricht und unterbricht aufgeladene Angriffe. Nach der Rolle: Ausfallstoß oder Rollhieb.\nFähigkeit: drei Haltungen, wenn die Wut voll ist.",
 		"meter_name": "WUT", "meter_max": 100.0, "gain": 2.5, "skill": "HALTUNG",
-		"move": 6.0, "run": 6.6, "crit": 0.0, "chain": true, "heavy": true,
+		"move": 6.0, "run": 6.6, "crit": 0.0, "chain": true, "heavy": true, "aim": 40.0,
 	},
 	"hammer": {
 		"name": "Stanzhammer", "short": "Hammer", "element": "titan",
-		"desc": "Bricht Panzer. Schwer: halten und loslassen, das kostet Ausdauer. Die 3er-Kombo lädt Patronen für volle Schläge.\nFähigkeit: Impuls, unterbricht aufgeladene Angriffe.",
+		"desc": "Bricht Panzer. Schwer: halten und loslassen, unterbricht aufgeladene Angriffe. Die 3er-Kombo lädt Patronen für volle Schläge.\nFähigkeit: Impuls, unterbricht alles Aufgeladene im Umkreis.",
 		"meter_name": "DRUCKPATRONEN", "meter_max": 3.0, "gain": 1.0, "skill": "IMPULS",
-		"move": 5.8, "run": 5.8, "crit": 0.0, "chain": false, "heavy": true,
+		"move": 5.8, "run": 5.8, "crit": 0.0, "chain": false, "heavy": true, "aim": 25.0,
 	},
 }
 
@@ -93,11 +95,36 @@ const LINKS := {
 ## Haltungen des Schwerts: Taste nach der Fähigkeitstaste -> Wirkung.
 const STANCE_TIME := 20.0
 const STANCE_PICK := 2.0     # so lange darf man wählen
+## mix = Schadensart aller Schläge, attack/heavy = eigene Schlagfolge statt der normalen.
 const STANCES := {
-	"attack": {"id": "speed", "name": "SPEED", "info": "leicht schneller, mehr Schnitt", "light_speed": 1.3, "slash": 1.3},
-	"heavy": {"id": "rupture", "name": "RUPTURE", "info": "schwer wirft Wellen, mehr Bruch", "break": 1.3, "stagger": 1.3, "wave": 0.3},
-	"skill": {"id": "energy", "name": "ENERGY", "info": "jeder Schlag zur Hälfte Kern", "core": 0.5},
+	"attack": {"id": "speed", "name": "SPEED", "info": "alles Schnitt, schwer wird zu schnellen Katana-Schnitten", "mix": SLASH, "light_speed": 1.2, "heavy": [
+		{"windup": 0.3, "recover": 0.28, "damage": 54, "mix": SLASH, "stagger": 24, "range": 3.3, "arc": 160, "lunge": 1.5, "pose": "iai", "interrupts": true},
+		{"windup": 0.2, "recover": 0.28, "damage": 43, "mix": SLASH, "stagger": 20, "range": 3.0, "arc": 110, "lunge": 0.6, "pose": "kesa", "interrupts": true},
+		{"windup": 0.2, "recover": 0.28, "damage": 43, "mix": SLASH, "stagger": 20, "range": 3.0, "arc": 110, "lunge": 0.6, "pose": "gyaku", "interrupts": true},
+		{"windup": 0.32, "recover": 0.5, "damage": 80, "mix": SLASH, "stagger": 38, "range": 3.6, "arc": 150, "lunge": 2.6, "pose": "iai", "interrupts": true},
+	]},
+	"heavy": {"id": "rupture", "name": "RUPTURE", "info": "alles Bruch, leicht wird zu Sprungdrehungen, schwer wirft Wellen", "mix": BREAK, "stagger": 1.3, "wave": 0.15, "attack": [
+		{"windup": 0.38, "recover": 0.32, "damage": 64, "mix": BREAK, "stagger": 28, "range": 3.2, "arc": 220, "lunge": 1.0, "pose": "whirl_r", "cancel": true},
+		{"windup": 0.17, "recover": 0.28, "damage": 30, "mix": BREAK, "stagger": 10, "range": 2.8, "arc": 120, "lunge": 0.5, "pose": "saber_l", "cancel": true},
+		{"windup": 0.38, "recover": 0.32, "damage": 64, "mix": BREAK, "stagger": 28, "range": 3.2, "arc": 220, "lunge": 1.0, "pose": "whirl_l", "cancel": true},
+		{"windup": 0.17, "recover": 0.28, "damage": 30, "mix": BREAK, "stagger": 10, "range": 2.8, "arc": 120, "lunge": 0.5, "pose": "saber_r", "cancel": true},
+	]},
+	"skill": {"id": "energy", "name": "ENERGY", "info": "alles Kern, Stiche und Hiebe im Wechsel", "mix": CORE, "attack": [
+		{"windup": 0.15, "recover": 0.24, "damage": 20, "mix": CORE, "stagger": 5, "range": 3.3, "arc": 50, "lunge": 0.7, "pose": "stab", "cancel": true},
+		{"windup": 0.17, "recover": 0.26, "damage": 22, "mix": CORE, "stagger": 7, "range": 2.8, "arc": 120, "lunge": 0.5, "pose": "saber_r", "cancel": true},
+		{"windup": 0.15, "recover": 0.24, "damage": 20, "mix": CORE, "stagger": 5, "range": 3.3, "arc": 50, "lunge": 0.7, "pose": "stab", "cancel": true},
+		{"windup": 0.17, "recover": 0.26, "damage": 22, "mix": CORE, "stagger": 7, "range": 2.8, "arc": 120, "lunge": 0.5, "pose": "saber_l", "cancel": true},
+	], "heavy": [
+		{"windup": 0.5, "recover": 0.5, "damage": 68, "mix": CORE, "stagger": 38, "range": 3.7, "arc": 50, "lunge": 2.4, "pose": "pierce", "interrupts": true},
+		{"windup": 0.54, "recover": 0.5, "damage": 74, "mix": CORE, "stagger": 46, "range": 3.2, "arc": 150, "lunge": 1.4, "pose": "cleave", "interrupts": true},
+		{"windup": 0.64, "recover": 0.62, "damage": 104, "mix": CORE, "stagger": 66, "range": 3.8, "arc": 60, "lunge": 2.8, "pose": "pierce", "interrupts": true},
+	]},
 }
+
+## Schlagfolge einer Taste (attack, heavy), in einer Haltung deren eigene.
+static func moves(weapon: String, kind: String, stance: Dictionary) -> Array:
+	return stance[kind] if stance.has(kind) else (LIGHT if kind == "attack" else HEAVY)[weapon]
+
 ## Die Wut sinkt erst nach einer Weile ohne Treffer.
 const RAGE_CALM := 4.0
 const RAGE_LOSS := 5.0
@@ -106,13 +133,45 @@ const RAGE_LOSS := 5.0
 const WAVE := {"range": 7.5, "arc": 44.0}
 const WAVE_SPEED := 22.0
 
-## Ladestufen 0..3: benötigte Haltezeit und Schlagwerte. Aufladen kostet Ausdauer je s.
-const HAMMER_CHARGE_COST := 24.0
+## Ladestufen 0..3: benötigte Haltezeit und Schlagwerte. Aufladen kostet Ausdauer je s; ist sie leer, schlägt er zu.
+## aim 0 = geht genau dahin, wohin man den Stick drückt.
+const HAMMER_CHARGE_COST := 14.0
 const HAMMER_CHARGE_TIMES := [0.0, 0.5, 1.1, 1.8]
 const HAMMER_CHARGE := [
-	{"windup": 0.22, "recover": 0.5, "damage": 62, "mix": SMASH, "stagger": 28, "range": 3.0, "arc": 120, "lunge": 0.3, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.55, "damage": 114, "mix": SMASH, "stagger": 54, "range": 3.2, "arc": 130, "lunge": 0.8, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.65, "damage": 182, "mix": SMASH, "stagger": 90, "range": 3.4, "arc": 150, "lunge": 1.0, "pose": "hammer"},
-	{"windup": 0.2, "recover": 0.8, "damage": 276, "mix": SMASH, "stagger": 140, "range": 3.8, "arc": 360, "lunge": 1.2, "pose": "hammer"},
+	{"windup": 0.36, "recover": 0.5, "damage": 62, "mix": SMASH, "stagger": 28, "range": 3.0, "arc": 120, "lunge": 0.3, "pose": "hammer", "interrupts": true, "aim": 0.0},
+	{"windup": 0.2, "recover": 0.55, "damage": 114, "mix": SMASH, "stagger": 54, "range": 3.2, "arc": 130, "lunge": 0.8, "pose": "hammer", "interrupts": true, "aim": 0.0},
+	{"windup": 0.2, "recover": 0.65, "damage": 182, "mix": SMASH, "stagger": 90, "range": 3.4, "arc": 150, "lunge": 1.0, "pose": "hammer", "interrupts": true, "aim": 0.0},
+	{"windup": 0.2, "recover": 0.8, "damage": 276, "mix": SMASH, "stagger": 140, "range": 3.8, "arc": 360, "lunge": 1.2, "pose": "hammer", "interrupts": true, "aim": 0.0},
 ]
 const IMPULSE := {"cooldown": 18.0, "range": 6.0, "stagger": 90.0}
+
+## Kombo-Tabelle (Pause und Werkbank): [Eingabe, was passiert, Schadensart].
+## L = SCHLAG, S = SCHWER, D = Ausweichen, F = Fähigkeit.
+const GUIDE := {
+	"blades": [
+		["L L L L", "Drei Schnitte aus der Hüfte, dann Scherenschnitt", "core"],
+		["D", "Schnitt-Dash durch den Giant hindurch, kein Schutz", "slash"],
+		["D (trifft)  D", "Zweiter Dash: kostenlos, kürzer, stärker", "slash"],
+		["D  L", "Aus dem Dash direkt in den Scherenschnitt", "core"],
+		["F", "Überladen: 8 s schneller, mehr Krits", ""],
+		["", "Alles jederzeit mit D abbrechbar. Lädt der Giant auf, zählt die leuchtende Stelle als offen.", ""],
+	],
+	"sword": [
+		["L L L", "Zwei Säbelschwünge, dann Stich", "slash"],
+		["S S S", "Hieb, Rundumhieb, Sprunghieb. Jeder unterbricht", "break"],
+		["L L S", "Schneller Aufwärtshieb, unterbricht", "break"],
+		["S L", "Rückhandschnitt, hält die Kombo am Laufen", "slash"],
+		["D  L", "Rolle, dann Ausfallstoß", "core"],
+		["D  S", "Rolle, dann Rollhieb, unterbricht", "break"],
+		["F  L", "SPEED, 20 s: schwer wird zu schnellen Katana-Schnitten, die am leichtesten unterbrechen", "slash"],
+		["F  S", "RUPTURE, 20 s: leicht wird zu Sprungdrehung und Zwischenhieb, schwer wirft Wellen durch mehrere Teile", "break"],
+		["F  F", "ENERGY, 20 s: Stiche und Hiebe, leicht schnell, schwer mit vollem Körper", "core"],
+	],
+	"hammer": [
+		["L L L", "Drei Schläge, der dritte lädt eine Druckpatrone", "break"],
+		["S halten, loslassen", "Drei Ladestufen, unterbricht. Geht genau dahin, wohin du drückst", "break"],
+		["", "Ab Stufe 2 zündet eine Patrone: +50 % Schaden. Ist die Ausdauer leer, schlägt er von selbst zu.", ""],
+		["D", "Kurzer Sprung mit Schutz", ""],
+		["F", "Impuls: unterbricht alles Aufgeladene im Umkreis", ""],
+	],
+}

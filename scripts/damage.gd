@@ -3,7 +3,7 @@ class_name Damage
 ## Merksatz: Schnitt und Bruch öffnen, Kern tötet.
 
 const NAMES := {"slash": "Schnitt", "break": "Bruch", "core": "Kern"}
-const COLORS := {"slash": Color("8fe3f5"), "break": Color("ffd93b"), "core": Color("ff6238")}
+const COLORS := {"slash": Color("6cb4ff"), "break": Color("ffd93b"), "core": Color("ff6238")}
 
 ## Anteil, der dem Giant Leben nimmt. "part" = heiles Teil, "open" = offene oder aufgeladene Stelle.
 const LIFE := {
@@ -42,11 +42,3 @@ static func main_type(mix: Dictionary) -> String:
 		if mix[type] > mix.get(best, 0.0):
 			best = type
 	return best
-
-## Haltung „Energy“: ein Teil jeder Art wird zu Kernschaden.
-static func shift_to_core(mix: Dictionary, share: float) -> Dictionary:
-	var out := {"core": 0.0}
-	for type in mix:
-		out[type] = out.get(type, 0.0) + mix[type] * (1.0 - share)
-		out["core"] += mix[type] * share
-	return out

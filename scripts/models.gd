@@ -80,7 +80,7 @@ static func _rammbock(b: Boss) -> void:
 		horn.rotation.x = 0.6
 		b.parts.spike.nodes = [horn]
 	b.rig = {"head": head, "jaw": jaw, "tail": tail, "saw": saw, "legs": legs, "stacks": stacks, "orb": ball, "run": 0.0,
-		"glow": {"stack": stacks, "orb": [ball]}}
+		"glow": {"orb": [ball]}, "hull": [[body], [head]], "limbs": [[tail]], "skip": [ball]}
 
 ## Jeder Angriff hat seine eigene Haltung beim Ausholen, damit man ihn ohne rote Fläche erkennt.
 static func _move_rammbock(b: Boss, delta: float) -> void:
@@ -209,7 +209,7 @@ static func _pruefstand(b: Boss) -> void:
 	cable.rotation.z = PI / 2
 	Kit.box(arm, Vector3(0.5, 0.5, 0.5), Kit.CHROME, Vector3(-1.05, 0, 0), 0.05)
 	b.parts.cable.nodes = [arm]
-	b.rig = {"glow": {"ring": [ring, b.core]}, "ring": ring, "fall": 0.0}
+	b.rig = {"glow": {"ring": [ring, b.core]}, "ring": ring, "fall": 0.0, "hull": [[body]]}
 
 static func _move_pruefstand(b: Boss, delta: float) -> void:
 	var tilt := 0.5 if b.state == "down" else (0.06 * sin(Time.get_ticks_msec() * 0.05) * _wind(b))
@@ -270,6 +270,15 @@ static func _marder(b: Boss) -> void:
 	m.commit(mask, mats)
 	b.parts.mask.nodes = [mask]
 
+	# Strahlkugel vor dem Maul, wie beim Rammbock: wächst beim Aufladen.
+	var orb := SphereMesh.new()
+	orb.radius = 0.4
+	orb.height = 0.8
+	orb.radial_segments = 10
+	orb.rings = 5
+	var ball := Kit.mesh(head, orb, Kit.PHASE, Vector3(0, 0.1, 1.5), 0.0, true)
+	ball.visible = false
+
 	# Beine: Oberschenkel und langer Lauf mit Kralle.
 	var legs := []
 	for k in 4:
@@ -322,7 +331,7 @@ static func _marder(b: Boss) -> void:
 		chain.append(at)
 		at = _joint(at, Vector3(0, 0, -0.37))
 	b.rig = {"spine": spine, "head": head, "legs": legs, "scythes": scythes, "tail": chain, "run": 0.0, "yaw": b.rotation.y, "bend": 0.0,
-		"glow": {"legs": legs.map(func(l): return l[1]), "back": [spine[0], spine[1], spine[2]]}}
+		"orb": ball, "glow": {"legs": legs.map(func(l): return l[1]), "orb": [ball]}, "hull": [[spine[0]], [spine[1]], [spine[2]], [head]], "skip": [ball]}
 
 static func _move_marder(b: Boss, delta: float) -> void:
 	var r: Dictionary = b.rig
@@ -358,6 +367,8 @@ static func _move_marder(b: Boss, delta: float) -> void:
 	for k in 2:
 		var s := 1.0 if k == 0 else -1.0
 		r.scythes[k].rotation = r.scythes[k].rotation.lerp(Vector3(sin(now * 2.0 + k) * 0.05, s * spread, s * (0.12 + spread * 0.3)), w)
+	r.orb.visible = b.attack == "wires" and b.charging()
+	r.orb.scale = Vector3.ONE * (0.25 + 1.1 * _wind(b))
 	# Schweif hängt nach und peitscht beim passenden Angriff.
 	var lash: float = 0.0
 	if b.attack == "whip":

@@ -26,10 +26,11 @@ var using_pad := false
 var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "sword": 0, "hammer": 0},
 	"owned": [], "slots": {"blades": [], "sword": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"],
 	"seen": {},  # wie oft ein Giant-Angriff schon gezeigt wurde, siehe Boss.TEACH
-	"settings": {"facing": false, "vibration": true, "shake": true, "areas": false}}
+	"settings": {"facing": false, "vibration": true, "shake": true, "areas": false, "outlines": false}}
 const SETTINGS := {
-	"facing": ["Schläge in Blickrichtung", "Aus: Schläge drehen sich zum passenden Teil, der Stick gibt die Richtung vor.\nEin: Schläge gehen genau dahin, wohin du schaust."],
+	"facing": ["Schläge ganz frei", "Aus: Schläge gehen in Stickrichtung, ein passendes Teil knapp daneben zieht sie zu sich. Ohne Stick suchen sie es selbst.\nEin: Schläge gehen immer genau dahin, wohin du schaust."],
 	"areas": ["Bodenflächen immer anzeigen", "Aus: Rote Flächen nur bei Flächenangriffen und solange ein Angriff neu ist."],
+	"outlines": ["Umrisse der Giants zeigen", "Zum Testen: blau Körper, gelb ◆, hellblau ✂, orange offen."],
 	"vibration": ["Vibration", ""],
 	"shake": ["Kamerawackeln", ""],
 }
@@ -364,9 +365,10 @@ func open_home() -> void:
 	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var foot := HBoxContainer.new()
 	box.add_child(foot)
-	_button(foot, "Log kopieren", _copy_log, 240)
-	_button(foot, "Einstellungen", open_settings.bind(open_home), 240)
-	_button(foot, "Schließen", close_home, 400)
+	_button(foot, "Log kopieren", _copy_log, 190)
+	_button(foot, "Kombos und Farben", open_guide.bind(save.weapon, open_home), 230)
+	_button(foot, "Einstellungen", open_settings.bind(open_home), 190)
+	_button(foot, "Schließen", close_home, 260)
 
 func close_home() -> void:
 	if menu:
@@ -514,8 +516,52 @@ func _pause_menu() -> void:
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
 	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
+	_button(box, "Kombos und Farben", open_guide.bind(save.weapon, _pause_menu))
 	_button(box, "Einstellungen", open_settings.bind(_pause_menu))
 	_button(box, "Heimkehren", travel_home)
+
+## Was die Farben im Kampf bedeuten: [Farbe, Name, Erklärung].
+var COLORS := [
+	[Damage.COLORS.slash, "Blau: Schnitt", "Schadenszahl und Schwung. Trennt Teile mit ✂ ab."],
+	[Damage.COLORS["break"], "Gelb: Bruch", "Schadenszahl und Schwung. Bricht Teile mit ◆."],
+	[Damage.COLORS.core, "Rot: Kern", "Schadenszahl und Schwung. Nimmt am meisten Leben, an offenen Stellen doppelt."],
+	[Kit.STEEL, "Blasse Zahl", "Diese Art taugt für dieses Teil kaum."],
+	[Kit.ENEMY, "Orange am Giant", "Offene Stelle, hier ist ein Teil ab."],
+	[Kit.PHASE, "Türkis am Giant", "Er lädt auf. Matt: gleich. Hell: jetzt unterbrechen. Auch im Sprung."],
+	[Kit.DANGER, "Rot am Boden", "Hier trifft gleich sein Angriff."],
+	[Color.WHITE, "✂ oder ◆ über einem Teil", "Das trifft dein nächster Schlag."],
+]
+
+## Kombo-Tabelle je Waffe und Farben. page = Waffe oder "colors", back = Menü, in das man zurückkehrt.
+func open_guide(page: String, back: Callable) -> void:
+	var box := _panel("KOMBOS UND FARBEN", "L = SCHLAG · S = SCHWER · D = %s · F = Fähigkeit" % "/".join(["DASH", "ROLLE"]))
+	var tabs := HBoxContainer.new()
+	box.add_child(tabs)
+	for id in Weapons.DEFS:
+		_button(tabs, Weapons.DEFS[id].short, open_guide.bind(id, back), 190).disabled = id == page
+	_button(tabs, "Farben", open_guide.bind("colors", back), 190).disabled = page == "colors"
+	var table := GridContainer.new()
+	table.columns = 3
+	table.add_theme_constant_override("h_separation", 18)
+	table.add_theme_constant_override("v_separation", 7)
+	table.custom_minimum_size.y = 400
+	box.add_child(table)
+	var rows: Array = COLORS.map(func(c): return [c[1], c[2], c[0]]) if page == "colors" else Weapons.GUIDE[page].map(func(g): return [g[0], g[1], Damage.COLORS.get(g[2])])
+	for row in rows:
+		var chip := Panel.new()
+		chip.custom_minimum_size = Vector2(22, 22)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var style := StyleBoxFlat.new()
+		style.bg_color = row[2] if row[2] != null else Color.TRANSPARENT
+		style.border_color = Kit.INK if row[2] != null else Color.TRANSPARENT
+		style.set_border_width_all(2)
+		chip.add_theme_stylebox_override("panel", style)
+		table.add_child(chip)
+		_label(table, row[0], 19).custom_minimum_size.x = 190
+		var text := _label(table, row[1], 17)
+		text.custom_minimum_size.x = 640
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_button(box, "Zurück", back)
 
 ## back = Menü, in das man zurückkehrt.
 func open_settings(back: Callable) -> void:
@@ -638,46 +684,52 @@ func _move_camera() -> void:
 	cam.h_offset = randf_range(-1, 1) * wobble
 	cam.v_offset = randf_range(-1, 1) * wobble
 
-## Wohin geht der nächste Schlag? type = Schadensart, reach = Reichweite samt Ausfallschritt. ZERO = Blick behalten.
-## Maus: zum Zeiger. Touch/Pad: zum passenden Teil; gedrückter Stick gibt die Richtung vor.
-func aim_direction(p: Player, type: String, reach: float) -> Vector3:
-	if use_touch or using_pad:
+func by_mouse() -> bool:
+	return not use_touch and not using_pad
+
+## Wohin geht der nächste Schlag? type = Schadensart, reach = Reichweite samt Ausfallschritt,
+## help = so viele Grad neben dem Stick darf ein passendes Teil noch liegen. ZERO = Blick behalten.
+## Maus: zum Zeiger. Touch/Pad: mit Stick in dessen Richtung, ohne Stick zum passenden Teil.
+func aim_direction(p: Player, type: String, reach: float, help := 40.0) -> Vector3:
+	if not by_mouse():
 		var stick := p._move_input().normalized()
 		if save.settings.facing:
 			return stick
 		var best := []
 		for b in world.bosses:
-			if b.state != "dead":
-				var found: Array = b.aim_spot(p.position, stick, type, reach)
+			if b.state != "dead" and (stick == Vector3.ZERO or help > 0.0):
+				var found: Array = b.aim_spot(p.position, stick, type, reach, help)
 				if found and (best.is_empty() or found[0] < best[0]):
 					best = found
 		for c in critters:
 			var to := Kit.flat(c.position - p.position)
 			var d: float = to.length()
-			if d < Boss.AIM_RANGE and (best.is_empty() or d < best[0]) and (stick == Vector3.ZERO or d < 1.5 or stick.angle_to(to) < deg_to_rad(75)):
-				best = [d, c.position]
-		return stick if best.is_empty() else Kit.flat(best[1] - p.position).normalized()
+			if d < Boss.AIM_RANGE and (best.is_empty() or d < best[0]) and (stick == Vector3.ZERO or stick.angle_to(to) < deg_to_rad(help + 15.0)):
+				best = [d, to.normalized()]
+		return stick if best.is_empty() else best[1]
 	var mouse := get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP, 1.0).intersects_ray(cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))
 	return Vector3.ZERO if hit == null else Kit.flat(hit - p.position).normalized()
 
-## Teile, die der nächste leichte oder schwere Schlag träfe, leuchten schwach in der Farbe der Schadensart.
+## Teile, die der nächste leichte oder schwere Schlag träfe, bekommen ein kleines Zeichen.
 func _mark_targets() -> void:
+	if Engine.get_process_frames() % 4 != 0:
+		return
 	for b in world.bosses:
 		b.marks.clear()
 	if not player.drawn:
 		return
 	for a in player.next_attacks():
 		var type := Damage.main_type(player._mix(a))
-		var dir := aim_direction(player, type, a.range + a.lunge)
+		var dir := aim_direction(player, type, a.range + a.lunge, Weapons.DEFS[player.weapon].aim)
 		if dir == Vector3.ZERO:
 			dir = player.facing
 		for b in world.bosses:
 			if b.state == "dead":
 				continue
 			var place: String = b.pick(player.position, dir, {"reach": a.range + a.lunge, "arc": a.arc}, type)
-			if place != "" and place != "body":
-				b.marks[place] = Damage.COLORS[type]
+			if place != "" and b._suits(place, type):
+				b.marks[place] = true
 
 # ---------------------------------------------------------------- Effekte
 

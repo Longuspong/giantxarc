@@ -39,6 +39,7 @@ var timer := 0.0
 var invuln := 0.0
 var attack := {}
 var attack_done := false
+var attack_hit := false   # der Schlag hat etwas getroffen
 var last_kind := ""       # leicht oder schwer
 var combo := 0
 var chain := 0            # Schläge in Folge, für die Wut
@@ -130,13 +131,15 @@ func _physics_process(delta: float) -> void:
 		"attack":
 			_run_attack(delta)
 		"charge":
-			# Ist die Ausdauer leer, hält er die Stufe.
-			if stamina > 0.0:
-				charge += delta
-				stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * delta)
-			_aim(Weapons.HAMMER_CHARGE[3])
+			charge += delta
+			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * delta)
+			if moving or game.by_mouse():  # ohne Stick bleibt der Blick, wo er ist
+				_aim(Weapons.HAMMER_CHARGE[3])
 			position += move * 2.0 * delta
-			if not Input.is_action_pressed("heavy"):
+			# Ist die Ausdauer leer, schlägt er von selbst zu.
+			if not Input.is_action_pressed("heavy") or stamina <= 0.0:
+				if stamina <= 0.0:
+					game.count("ausdauer_leer")
 				_release_charge()
 		"dodge":
 			timer -= delta
@@ -226,7 +229,7 @@ func _move_input() -> Vector3:
 
 ## Zum passenden Ziel drehen, siehe main.aim_direction().
 func _aim(a: Dictionary) -> void:
-	var dir: Vector3 = game.aim_direction(self, Damage.main_type(_mix(a)), a.range + a.lunge)
+	var dir: Vector3 = game.aim_direction(self, Damage.main_type(_mix(a)), a.range + a.lunge, a.get("aim", Weapons.DEFS[weapon].aim))
 	if dir != Vector3.ZERO:
 		facing = dir
 
@@ -289,12 +292,25 @@ func _run_attack(delta: float) -> void:
 	if not attack_done and timer >= hit_at:
 		attack_done = true
 		_resolve_attack()
+	elif attack.get("interrupts", false) and not attack_hit and timer >= hit_at * 0.5 and timer < hit_at + 0.15:
+		_catch_jump()
 	if timer >= hit_at + attack.recover:
 		state = "idle"
 		combo_window = 0.5
 	elif attack_done and queued != "" and (queued == "attack" or Weapons.DEFS[weapon].chain) and timer >= hit_at + attack.recover * 0.5:
 		combo_window = 0.5
 		_start_action()
+
+## Springt ein Giant in einen schweren Hieb hinein, zählt der schon in der zweiten Hälfte des Ausholens und kurz danach.
+func _catch_jump() -> void:
+	for b in game.world.bosses:
+		if b.jumping() and b.in_reach(position, attack.range + 0.4):
+			facing = Kit.flat(b.position - position).normalized()
+			timer = maxf(timer, attack.windup)
+			attack_done = true
+			attack["range"] = attack.range + 0.4
+			_resolve_attack()
+			return
 
 func _start_action() -> void:
 	var kind := queued
@@ -313,11 +329,15 @@ func _start_action() -> void:
 		charge = 0.0
 		shown_level = 0
 		combo = 0
+		_aim(Weapons.HAMMER_CHARGE[3].merged({"aim": Weapons.DEFS.hammer.aim}, true))
 		return
-	var list: Array = (Weapons.LIGHT if kind == "attack" else Weapons.HEAVY)[weapon]
+	var list := Weapons.moves(weapon, kind, stance)
+	var own: bool = stance.has(kind)  # eigene Schlagfolge der Haltung, ohne Übergänge
+	if own and kind != last_kind:
+		combo = 0
 	var a: Dictionary = list[combo % list.size()]
 	combo += 1
-	if Weapons.DEFS[weapon].chain and combo > 1 and kind != last_kind:
+	if Weapons.DEFS[weapon].chain and not own and combo > 1 and kind != last_kind:
 		if kind == "attack":  # S A: Rückhand, die Kombo läuft weiter
 			a = Weapons.LINKS.back
 			combo = 1
@@ -333,9 +353,10 @@ func _start_action() -> void:
 ## Die Schläge, die als Nächstes auf den beiden Tasten liegen (nur zum Anzeigen des Ziels).
 func next_attacks() -> Array:
 	var step := combo if combo_window > 0.0 or state == "attack" else 0
-	var out := [Weapons.LIGHT[weapon][step % Weapons.LIGHT[weapon].size()]]
-	if weapon == "sword":
-		out.append(Weapons.HEAVY.sword[step % 3])
+	var out := []
+	for kind in (["attack", "heavy"] if weapon == "sword" else ["attack"]):
+		var list := Weapons.moves(weapon, kind, stance)
+		out.append(list[step % list.size()])
 	return out
 
 func _start_attack(a: Dictionary, kind: String) -> void:
@@ -345,6 +366,7 @@ func _start_attack(a: Dictionary, kind: String) -> void:
 	attack = a.duplicate()
 	attack["rate"] = (Weapons.OVERDRIVE.speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0) * stats.speed * (stance.get("light_speed", 1.0) if kind == "attack" else 1.0)
 	attack_done = false
+	attack_hit = false
 	state = "attack"
 	timer = 0.0
 	if kind == "heavy":
@@ -369,17 +391,9 @@ func _release_charge() -> void:
 	charge_ring.visible = false
 	_start_attack(a, "heavy")
 
-## Schadensarten eines Schlags samt Haltung.
+## Schadensarten eines Schlags; eine Haltung macht alle Schläge zu ihrer Art.
 func _mix(a: Dictionary) -> Dictionary:
-	var mix: Dictionary = a.mix
-	if stance.is_empty():
-		return mix
-	if stance.has("core"):
-		return Damage.shift_to_core(mix, stance.core)
-	var out := {}
-	for type in mix:
-		out[type] = mix[type] * stance.get(type, 1.0)
-	return out
+	return stance.get("mix", a.mix)
 
 ## Was ein Schlag beim Gegner ankommen lässt: Waffe, Stufe, Haltung, Krit.
 func _make_hit(a: Dictionary) -> Dictionary:
@@ -404,6 +418,7 @@ func _resolve_attack() -> void:
 		landed = t.take_hit(position, facing, hit) or landed
 	if not landed:
 		return
+	attack_hit = true
 	_landed()
 	match weapon:
 		"hammer":

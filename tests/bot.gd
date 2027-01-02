@@ -369,7 +369,7 @@ func _part_basis(w: World) -> void:
 	var ram := [_hits_to_break(Weapons.SLASH, "head", Vector3(0, 0, 5)), _hits_to_break(Weapons.BREAK, "head", Vector3(0, 0, 5))]
 	var tail := [_hits_to_break(Weapons.SLASH, "tail", Vector3(0, 0, -5)), _hits_to_break(Weapons.BREAK, "tail", Vector3(0, 0, -5))]
 	print("  Treffer Rammschild Schnitt/Bruch %s, Schwanzsäge %s" % [ram, tail])
-	_check("Bruch bricht, Schnitt trennt", ram[0] > ram[1] * 3 and ram[0] < 500 and tail[1] > tail[0] * 3 and tail[1] < 500)
+	_check("Bruch bricht, Schnitt trennt", ram[0] > ram[1] * 2 and ram[0] < 500 and tail[1] > tail[0] * 2 and tail[1] < 500)
 
 	# Auftrag mit Etappen: falsche Ereignisse zählen nicht, die Reihenfolge gilt.
 	Orders.DEFS["test"] = {"name": "Test", "credits": 5, "steps": [
@@ -584,7 +584,7 @@ func _part_waffen(w: World) -> void:
 	await _ready_again()
 	await _press("heavy")
 	_check("F, schwer = Rupture", p.stance.get("id", "") == "rupture" and p.meter == 0.0 and p.state == "idle")
-	target.position = p.position + Vector3(0, 0, 8.5)
+	target.position = p.position + Vector3(0, 0, 5.8)
 	target.hits = 0
 	target.hp = target.max_hp
 	game.using_pad = false
@@ -596,13 +596,28 @@ func _part_waffen(w: World) -> void:
 	await _frames(8)
 	await _shot("welle")
 	await _frames(40)
-	_check("Energiewelle trifft auf Entfernung genau einmal", target.hits == 1)
+	_check("Energiewelle trifft mehrere Stellen, jede einmal (%d)" % target.hits, target.hits >= 3 and target.hits <= target.shapes.size())
 	p.stance_time = 0.01
 	await _frames(3)
 	_check("Haltung endet", p.stance.is_empty())
-	p.stance = Weapons.STANCES.skill
-	var mix: Dictionary = p._mix({"mix": Weapons.BREAK})
-	_check("Energy: zur Hälfte Kern", is_equal_approx(mix.core, 0.5) and is_equal_approx(mix["break"], 0.5))
+	# Haltungen: eigene Schlagfolgen, jeder Schlag in einer Schadensart.
+	game.using_pad = true
+	target.position = p.position + Vector3(0, 0, 4.0)
+	for q in [["attack", ["saber_r", "saber_l", "stab"], ["iai", "kesa", "gyaku", "iai"], "slash"],
+			["heavy", ["whirl_r", "saber_l", "whirl_l", "saber_r"], ["chop", "sweep", "leap"], "break"],
+			["skill", ["stab", "saber_r", "stab", "saber_l"], ["pierce", "cleave", "pierce"], "core"]]:
+		p.stance = Weapons.STANCES[q[0]]
+		p.stance_time = 99.0
+		for k in 2:
+			var key: String = ["attack", "heavy"][k]
+			folge = await run.call(q[1 + k].map(func(_x): return key))
+			_check("%s: %s %s" % [p.stance.name, ["leicht", "schwer"][k], folge], folge == q[1 + k])
+			_check("  alles %s" % Damage.NAMES[q[3]], Damage.main_type(p._make_hit(p.attack).mix) == q[3])
+		await _shot("haltung_" + p.stance.id)
+	folge = await run.call(["attack", "heavy", "heavy"])
+	_check("Energy: Wechsel beginnt die schwere Folge von vorn %s" % [folge], folge == ["stab", "pierce", "cleave"])
+	p.stance_time = 0.0
+	game.using_pad = false
 	p.stance = {}
 	p.meter = 60.0
 	p.calm = 0.0
@@ -612,22 +627,26 @@ func _part_waffen(w: World) -> void:
 	_check("Ohne Treffer sinkt sie", p.meter < 55.0 and p.meter > 40.0)
 	_drop(target)
 
-	# Hammer: Aufladen kostet Ausdauer, leer hält er die Stufe.
+	# Hammer: Aufladen kostet Ausdauer, leer schlägt er von selbst zu.
 	game._pick_weapon("hammer")
 	game.close_home()
 	p = game.player
 	p.drawn = true
-	p.stamina = 20.0
+	p.stamina = 12.0
 	Input.action_press("heavy")
-	await _frames(130)
-	_check("Ohne Ausdauer bleibt die Stufe stehen", p.charge_level() == 1 and p.state == "charge")
+	await _frames(40)
+	_check("Lädt noch", p.state == "charge")
+	await _frames(25)
+	_check("Ausdauer leer: Schlag kommt von selbst (Stufe 1)", p.state == "attack" and p.attack.damage == Weapons.HAMMER_CHARGE[1].damage)
+	await _frames(90)
+	_check("  und lädt nicht gleich wieder", p.state == "idle")
 	Input.action_release("heavy")
 	await _ready_again()
 	p.drawn = true
 	p.stamina = 100.0
 	Input.action_press("heavy")
 	await _frames(130)
-	_check("Mit Ausdauer volle Ladung", p.charge_level() == 3)
+	_check("Mit Ausdauer volle Ladung, kostet ein Drittel (%.0f)" % p.stamina, p.charge_level() == 3 and p.stamina > 60.0)
 	Input.action_release("heavy")
 	await _ready_again()
 
@@ -649,24 +668,40 @@ func _part_kampf(w: World) -> void:
 		var before: float = b.hp
 		b.take_hit(b.position + from, -from.normalized(), _hit(100.0, mix, {"reach": reach}))
 		return roundi(before - b.hp)
+	# Reine Arten, damit sich die Tabelle nachrechnen lässt.
+	var cut := {"slash": 1.0}
+	var smash := {"break": 1.0}
+	var burn := {"core": 1.0}
 	var front := Vector3(0, 0, 5)
-	var side := Vector3(0, 0, -4.5)   # von hinten ohne Schwanz liegt der Rumpf frei
-	b.parts.tail.offset = Vector3(0, 0, -40)
 	# Nur der Kopf ist in Reichweite, der Rumpf dahinter nicht.
-	var short: float = (b._gap(b._places().head, b.position + front, Vector3.ZERO, {"arc": 360}) + b._gap(b._places().body, b.position + front, Vector3.ZERO, {"arc": 360})) * 0.5
-	_check("Heiles Teil: alle 50 %", [life.call(front, Weapons.SLASH, short), life.call(front, Weapons.BREAK, short), life.call(front, Weapons.CORE, short)] == [50, 50, 50])
-	_check("Kern geht am heilen Teil vorbei auf den Rumpf", life.call(front, Weapons.CORE) == 100 and life.call(front, Weapons.SLASH) == 50)
-	_check("Rumpf: 60, 60, 100 %", [life.call(side, Weapons.SLASH), life.call(side, Weapons.BREAK), life.call(side, Weapons.CORE)] == [60, 60, 100])
+	var all := {"arc": 360, "reach": INF}
+	var short: float = (b._gap("head", b.position + front, Vector3.ZERO, all) + b._gap("body", b.position + front, Vector3.ZERO, all)) * 0.5
+	_check("Heiles Teil: alle 50 %", [life.call(front, cut, short), life.call(front, smash, short), life.call(front, burn, short)] == [50, 50, 50])
+	_check("Kern geht am heilen Teil vorbei auf den Rumpf", life.call(front, burn) == 100 and life.call(front, cut) == 50)
+	_check("Rumpf: 60, 60, 100 %", [life.call(Vector3(3.2, 0, -2.2), cut, 1.75), life.call(Vector3(3.2, 0, -2.2), smash, 1.75), life.call(Vector3(3.2, 0, -2.2), burn, 1.75)] == [60, 60, 100])
 	var full: float = b.hp
 	b._break("head")
 	_check("Kernschock: 5 %% Leben je Teil", is_equal_approx(full - b.hp, b.max_hp * 0.05))
-	_check("Offene Stelle: 100, 100, 200 %", [life.call(front, Weapons.SLASH), life.call(front, Weapons.BREAK), life.call(front, Weapons.CORE)] == [100, 100, 200])
+	_check("Offene Stelle: 100, 100, 200 %", [life.call(front, cut), life.call(front, smash), life.call(front, burn)] == [100, 100, 200])
 	_drop(b)
 	b = _dummy()
 	b.position = w.rooms.field.center
-	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, Weapons.BREAK))
-	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, Weapons.SLASH))
+	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, smash))
+	b.take_hit(b.position + front, Vector3(0, 0, -1), _hit(100.0, cut))
 	_check("Teil: passend 100, falsch 25 %", is_equal_approx(b.parts.head.full - b.parts.head.hp, 125.0))
+	for w_ in Weapons.LIGHT:
+		_check("  %s macht ein wenig Schnitt und Bruch" % w_, Weapons.LIGHT[w_].all(func(a): return a.mix.get("slash", 0.0) >= 0.1 and a.mix.get("break", 0.0) >= 0.1))
+
+	# Umrisse: schmal von der Seite, lang nach vorn, und der Spieler steht am Körper statt an einem Kreis.
+	b.rotation.y = 0.7
+	b._trace()
+	var reach_at := func(from: Vector3) -> float: return b._touching(b._to_world(from))
+	_check("Umriss: Seite %.1f m, vorn %.1f m" % [6.0 - reach_at.call(Vector3(6, 0, -1.4)), 6.0 - reach_at.call(Vector3(0, 0, 6))], 6.0 - reach_at.call(Vector3(6, 0, -1.4)) < 1.9 and 6.0 - reach_at.call(Vector3(0, 0, 6)) > 2.6)
+	p.position = b._to_world(Vector3(0.9, 0, 0.0))
+	for i in 20:
+		b._push_out(p, 1.0 / 60.0)
+	_check("Spieler wird an die Kante geschoben (%.2f m, %s)" % [b._touching(p.position), b._local(p.position)], absf(b._touching(p.position) - Player.RADIUS) < 0.1)
+	_check("Schlag neben den Giant trifft nicht", b.pick(b._to_world(Vector3(2.6, 0, -3.4)), b._to_world(Vector3(1, 0, 0)) - b.position, {"reach": 3.0, "arc": 90}, "slash") == "")
 	_drop(b)
 
 	# Zielen: die Schadensart sucht ihr Teil, der Stick geht vor, die Einstellung schaltet das Nachdrehen ab.
@@ -674,14 +709,22 @@ func _part_kampf(w: World) -> void:
 	b.position = w.rooms.field.center
 	b.rotation.y = 0.0
 	game.using_pad = true
-	p.position = b.position + Vector3(3.3, 0, 1.4)   # schräg vorn: Schild und Schulter in Reichweite
-	var angle := func(dir: Vector3, part: String) -> float: return rad_to_deg(dir.angle_to(Kit.flat(b._to_world(b.parts[part].offset) - p.position)))
+	p.position = b.position + Vector3(2.9, 0, 1.9)   # schräg vorn: Schild und Schulter in Reichweite
+	var angle := func(dir: Vector3, part: String) -> float: return rad_to_deg(dir.angle_to(Kit.flat(b.spot_of(part) - p.position)))
 	_check("Bruch zielt auf ein Teil zum Brechen", minf(angle.call(game.aim_direction(p, "break", 3.5), "left"), angle.call(game.aim_direction(p, "break", 3.5), "head")) < 1.0)
 	b._break("head", true)
 	_check("Kern zielt auf die offene Stelle", angle.call(game.aim_direction(p, "core", 3.5), "head") < 1.0)
 	_steer(p.position + Vector3(0, 0, -20))
 	var dir: Vector3 = game.aim_direction(p, "break", 3.5)
-	_check("Stick gewinnt", dir.angle_to(Vector3(0, 0, -1)) < deg_to_rad(66))
+	_check("Stick gewinnt: höchstens 40 Grad Hilfe", dir.angle_to(Vector3(0, 0, -1)) < deg_to_rad(41))
+	_release()
+	_steer(p.position + Vector3(20, 0, 0))
+	_check("Vom Giant weg schlägt man frei", game.aim_direction(p, "break", 3.5).angle_to(Vector3(1, 0, 0)) < 0.05)
+	_release()
+	_steer(p.position + Vector3(-20, 0, 4))
+	_check("Hammer geladen: genau in Stickrichtung", game.aim_direction(p, "break", 3.5, 0.0).angle_to(Vector3(-20, 0, 4)) < 0.05)
+	_release()
+	_steer(p.position + Vector3(0, 0, -20))
 	game.save.settings.facing = true
 	_check("Blickrichtung: kein Nachdrehen", game.aim_direction(p, "break", 3.5).angle_to(Vector3(0, 0, -1)) < 0.05)
 	_release()
@@ -689,9 +732,13 @@ func _part_kampf(w: World) -> void:
 	game.save.settings.facing = false
 	p.drawn = true
 	await _frames(3)
-	b._update_glow()
-	_check("Nächstes Ziel leuchtet", b.marks.has("head"))
-	await _shot("ziel_leuchtet")
+	await _frames(6)
+	_check("Nächstes Ziel ist markiert %s" % [b.marks.keys()], b.marks.has("head"))
+	game.save.settings.outlines = true
+	await _frames(4)
+	await _shot("ziel_markiert")
+	game.save.settings.outlines = false
+	await _frames(4)
 	_drop(b)
 
 	# Unterbrechen: nur sichtbar Aufgeladenes, nur mit unterbrechenden Schlägen.
@@ -703,10 +750,25 @@ func _part_kampf(w: World) -> void:
 	b.begin_attack("bite")
 	b.take_hit(p.position, Vector3(0, 0, 1), heavy)
 	_check("Biss lässt sich nicht unterbrechen", b.state == "windup")
-	for id in ["charge", "beam", "mortar"]:
+	for id in ["mortar", "slam", "tail"]:
+		b.state = "walk"
+		b.begin_attack(id)
+		b.timer = 0.3
+		b.take_hit(p.position, Vector3(0, 0, 1), heavy)
+		_check("%s lässt sich nicht unterbrechen und leuchtet nicht" % id, b.state == "windup" and b.shining() == "")
+	b.stagger = b.def.stagger - 1.0
+	b.take_hit(p.position, Vector3(0, 0, 1), heavy.merged({"stagger": 50.0}, true))
+	_check("Volle Betäubung bricht den Angriff nicht ab", b.state == "windup" and b.dazed)
+	b._execute()
+	b._physics_process(1.0 / 60.0)
+	_check("  er fällt erst danach", b.state == "down")
+	for id in ["charge", "beam"]:
 		b.state = "walk"
 		b.begin_attack(id)
 		_check("%s lädt sichtbar auf, 1,3 s" % id, b.charging() and is_equal_approx(b.timer, 1.3))
+		b.timer = 1.1
+		b.take_hit(p.position, Vector3(0, 0, 1), heavy)
+		_check("  Zufallstreffer ganz am Anfang zählt nicht", b.charging())
 		b.timer = 0.3
 		b._update_glow()
 		Models.animate(b, 0.5)
@@ -728,13 +790,14 @@ func _part_kampf(w: World) -> void:
 	b.impulse(p.position, 6.0)
 	_check("Impuls ohne Aufladen: nur Wucht", b.state == "walk" and b.stagger > 50.0)
 	b.begin_attack("beam")
+	b.timer = 0.5
 	b.impulse(p.position, 6.0)
 	_check("Impuls unterbricht Aufgeladenes", b.state == "down" and is_equal_approx(b.timer, 6.0))
 	# Beim Aufladen zählt das glühende Teil als offene Stelle.
 	b.state = "walk"
 	b.begin_attack("charge")
 	var hp: float = b.hp
-	b.take_hit(p.position, Vector3(0, 0, 1), _hit(100.0, Weapons.CORE, {"reach": 6.0}))
+	b.take_hit(p.position, Vector3(0, 0, 1), _hit(100.0, burn, {"reach": 6.0}))
 	_check("Glühendes Teil: 200 % Kern", roundi(hp - b.hp) == 200)
 	_drop(b)
 
@@ -929,6 +992,57 @@ func _part_marder(w: World) -> void:
 	await _frames(20)
 	await _shot("marder_tot")
 
+	# Unterbrechen: Laser beim Aufladen, Sprünge im Flug, sonst nichts.
+	game._pick_weapon("sword")
+	game.close_home()
+	var p: Player = game.player
+	p.drawn = true
+	p.position = w.rooms.field.center
+	var m := _dummy("marder")
+	m.position = p.position + Vector3(0, 0, 6)
+	m.rotation.y = PI
+	m.notice()
+	var hard := _hit(10.0, Weapons.BREAK, {"reach": 9.0, "arc": 360, "interrupts": true})
+	for id in ["claw", "spin", "whip", "leap"]:
+		m.state = "walk"
+		m.begin_attack(id)
+		m.timer = 0.1
+		m.take_hit(p.position, Vector3(0, 0, 1), hard)
+		_check("%s: beim Ausholen kein Unterbrechen" % id, m.state == "windup" and m.shining() == "")
+	m.state = "walk"
+	m.begin_attack("wires")
+	m.timer = 0.4
+	for i in 20:
+		Models.animate(m, 1.0 / 60.0)
+	m._update_glow()
+	await _shot("marder_laser_laedt")
+	m.take_hit(p.position, Vector3(0, 0, 1), hard)
+	_check("Laser: beim Aufladen unterbrochen", m.state == "down" and game.tally.get("unterbrochen", 0) == 1)
+	# Im Flug: Der Hieb ist erst halb ausgeholt, der Giant springt hinein.
+	for id in ["leap", "zigzag"]:
+		m.state = "walk"
+		m.position = p.position + Vector3(0, 0, 6)
+		m.rotation.y = PI
+		m.begin_attack(id)
+		m._execute()
+		_check("%s: im Sprung abfangbar" % id, m.jumping() and m.can_interrupt())
+		p.hp = p.max_hp
+		p.invuln = 0.0
+		p.facing = Vector3(0, 0, 1)
+		p._start_attack(Weapons.HEAVY.sword[0], "heavy")
+		p.timer = 0.26
+		m.set_physics_process(true)
+		for i in 20:
+			await physics_frame
+			if m.state == "down":
+				break
+		_check("  Hieb holt ihn aus der Luft, ohne Schaden (%.0f)" % p.hp, m.state == "down" and p.hp == p.max_hp)
+		await _shot("marder_abgefangen")
+		m.set_physics_process(false)
+		await _ready_again()
+	_check("Als abgefangen gezählt", game.tally.get("abgefangen", 0) == 2)
+	_drop(m)
+
 	# Neue Module und Kombinationen wirken.
 	var s := Items.stats("hammer", 0, ["sickle", "whip"], Items.active_combos(["sickle", "whip"]), [])
 	_check("Modul gibt auch dem Hammer Krit", is_equal_approx(s.crit, 0.1) and s.ambush == 1 and is_equal_approx(s.dodge_cost, 0.75))
@@ -986,6 +1100,12 @@ func _part_pruefstand(w: World) -> void:
 	game.pause()
 	game.open_settings(game._pause_menu)
 	await _shot("einstellungen")
+	for page in ["sword", "blades", "hammer", "colors"]:
+		game.open_guide(page, game._pause_menu)
+		await _frames(2)
+		await _shot("kombos_" + page)
+		var panel: Control = game.menu.get_child(0)
+		_check("Kombo-Tabelle %s passt auf den Schirm %s" % [page, panel.size], panel.size.y <= 715.0 and panel.size.x <= 1270.0)
 	game._flip_setting("facing", game._pause_menu)
 	_check("Einstellung gemerkt", game.save.settings.facing and JSON.parse_string(FileAccess.get_file_as_string("user://save2.json")).settings.facing)
 	game.resume()

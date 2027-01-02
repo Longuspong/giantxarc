@@ -57,6 +57,8 @@ class Limb:
 			var m: MeshInstance3D = get(k).commit(parent, mats[k])
 			if m and k == "solid":
 				m.add_to_group("monarc_solid")
+			elif m and k == "ink":
+				m.add_to_group("umriss")  # für die Trefferzonen der Giants, siehe outline.gd
 
 var weapon := "blades"
 var mats := {}
@@ -76,6 +78,7 @@ var edge_mat: StandardMaterial3D   # leuchtende Schneiden
 var heat: MeshInstance3D           # Ladung des Hammers
 var cartridges := []
 var step := 0.0                    # Laufzyklus
+var deep := 0.0                     # Ausfallschritt: so tief geht der Körper mit
 var goal := {}                     # Zielwinkel der aktuellen Pose
 
 func build(weapon_: String) -> void:
@@ -364,8 +367,12 @@ func animate(p: Player, delta: float) -> void:
 					lean = 0.22
 					twist = torso.rotation.y
 				"sword":
+					deep = 0.0
 					lean = _sword_pose(p, fast)
 					twist = torso.rotation.y
+					stride = [0.45 + 0.75 * deep, -0.6 - 0.6 * deep]
+					bend = [0.35 + 0.85 * deep, 0.55 - 0.2 * deep]
+					bob -= 0.24 * deep
 				"hammer":
 					lean = lerpf(-0.3, 0.5, t)
 					_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
@@ -507,6 +514,59 @@ func _sword_pose(p: Player, w: float) -> float:
 				_to(elbow[i], Vector3(-0.2, 0, 0), w)
 			_grip(0, 0.05, 1.0)
 			return 0.25
+		"iai":
+			# Katana: aus der linken Hüfte gezogen, flach durch, tiefer Schritt.
+			var cut := smoothstep(0.5, 0.95, t)
+			deep = lerpf(0.35, 1.0, cut) * (1.0 - 0.4 * back)
+			torso.rotation.y = lerpf(0.95, -0.75, cut)
+			_to(arm[0], Vector3(lerpf(-0.75, -1.4, cut), lerpf(0.95, -1.2, cut), 0), 1.0 if cut > 0.0 else w)
+			_to(elbow[0], Vector3(lerpf(-1.1, -0.05, cut), 0, 0), w)
+			_grip(0, lerpf(0.25, 0.0, cut), 1.0, lerpf(1.3, -0.5, cut))
+			_to(arm[1], Vector3(0.4, 0, lerpf(0.15, 0.9, cut)), w)
+			_to(elbow[1], Vector3(-1.2, 0, 0), w)
+			return lerpf(0.35, 0.3, cut)
+		"kesa", "gyaku":
+			# Katana: schräg nach unten, dann denselben Weg schräg nach oben zurück.
+			var cut := smoothstep(0.35, 0.95, t)
+			var k := cut if a.pose == "kesa" else 1.0 - cut
+			deep = 0.45
+			torso.rotation.y = lerpf(-0.6, 0.5, k)
+			_to(arm[0], Vector3(lerpf(-2.5, -0.65, k), lerpf(-0.75, 0.7, k), 0), 1.0 if cut > 0.0 else w)
+			_to(elbow[0], Vector3(-0.15, 0, 0), w)
+			_grip(0, lerpf(1.1, -0.25, k), 1.0, lerpf(-0.5, 0.6, k))
+			_to(arm[1], Vector3(0.5, 0, 0.6), w)
+			_to(elbow[1], Vector3(-1.0, 0, 0), w)
+			return 0.25
+		"whirl_r", "whirl_l":
+			# Abspringen und sich mit gestreckter Klinge einmal drehen.
+			var spin := smoothstep(0.2, 1.0, t)
+			var air := clampf(p.timer / (a.windup + 0.14), 0.0, 1.0)
+			position.y = 0.75 * sin(air * PI)
+			rotation.y = TAU * spin * (1.0 if a.pose == "whirl_r" else -1.0)
+			torso.rotation.y = 0.0
+			for i in 2:
+				_to(arm[i], Vector3(-1.35, -0.55 if i == 0 else -0.95, 0), w)
+				_to(elbow[i], Vector3(-0.15, 0, 0), w)
+			_grip(0, 0.08, 1.0)
+			return 0.3
+		"pierce":
+			# Stoß mit beiden Händen und dem ganzen Körper.
+			var go := smoothstep(0.62, 0.96, t)
+			deep = lerpf(0.5, 1.0, go) * (1.0 - 0.5 * back)
+			torso.rotation.y = lerpf(-0.95, 0.35, go)
+			_to(arm[0], Vector3(lerpf(0.75, -1.5, go), lerpf(0.0, 0.2, go), 0), 1.0 if go > 0.0 else w)
+			_to(elbow[0], Vector3(lerpf(-1.9, 0.0, go), 0, 0), w)
+			_grip(0, 0.02, 1.0, -torso.rotation.y)
+			_to(arm[1], Vector3(lerpf(-1.2, -1.3, go), lerpf(-0.9, -0.5, go), 0), w)
+			_to(elbow[1], Vector3(lerpf(-1.0, -0.2, go), 0, 0), w)
+			return lerpf(-0.1, 0.6, go)
+		"cleave":
+			# Weiter Hieb quer vor dem Körper, mit Schritt und voller Drehung der Schultern.
+			var cut := smoothstep(0.5, 1.0, t)
+			deep = lerpf(0.2, 0.9, cut) * (1.0 - 0.4 * back)
+			torso.rotation.y = lerpf(-1.1, 0.9, cut)
+			_hammer_pose(lerpf(1.3, -0.1, cut), lerpf(-2.2, -1.15, cut), w)
+			return lerpf(-0.15, 0.45, cut)
 		"rise":
 			# Von unten nach oben gezogen.
 			var up := smoothstep(0.45, 1.0, t)
@@ -598,7 +658,7 @@ func _glow(p: Player, now: float) -> void:
 	if weapon == "sword":
 		# Volle Wut: die Schneide pulsiert. In einer Haltung leuchtet sie in deren Farbe.
 		var beat := 1.0 + 0.35 * (0.5 + 0.5 * sin(now * 9.0)) if p.skill_ready() or p.stance else 1.0
-		var tint: Color = {"speed": Color.WHITE, "rupture": Color(1.9, 1.0, 0.45), "energy": Color(2.0, 0.5, 0.4)}.get(p.stance.get("id", ""), Color.WHITE)
+		var tint: Color = {"speed": Color(0.8, 0.76, 1.3), "rupture": Color(1.9, 1.0, 0.45), "energy": Color(2.0, 0.5, 0.4)}.get(p.stance.get("id", ""), Color.WHITE)
 		edge_mat.albedo_color = Color(tint.r * beat, tint.g * (1.0 + (beat - 1.0) * 0.3), tint.b * (1.0 + (beat - 1.0) * 0.3))
 		if not worn:
 			gear[0].scale = Vector3.ONE * (1.1 if p.stance else 1.0)

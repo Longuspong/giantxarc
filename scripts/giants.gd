@@ -4,7 +4,8 @@ class_name Giants
 ## hp = Lebenspunkte des Teils, drop = garantiertes Material.
 ## after = erst treffbar, wenn dieses andere Teil ab ist.
 ## Angriffe: shape circle, cone, dash, beam, rain. needs = nur solange dieses Teil heil ist.
-## glow = lädt sichtbar auf und lässt sich nur dabei unterbrechen; hier leuchtet es (Teil oder rig.glow in models.gd).
+## glow = lädt sichtbar auf und lässt sich dabei unterbrechen; hier leuchtet es (Teil oder rig.glow in models.gd).
+## air = Sprung, lässt sich im Flug abfangen. Ohne glow und air gibt es kein Unterbrechen.
 ## weak = Stelle, die solange als offen gilt (sonst dieselbe wie glow).
 ## area = Flächenangriff, zeigt immer seine rote Fläche. Alle anderen nur die ersten Male, siehe Boss.TEACH.
 ## pylons = so viele Einschläge bleiben als Pylon stehen, then = folgt dann bevorzugt.
@@ -21,7 +22,7 @@ static var DEFS := {
 		"model": "rammbock",
 		"color": Kit.ENEMY,  # Fußspuren
 		"route": ["field", "grove", "crater", "pipes", "basin"],  # immer entlang der Gänge
-		"hp": 14000.0, "size": 1.0, "damage": 1.0, "radius": 2.0,
+		"hp": 12800.0, "size": 1.0, "damage": 1.0, "radius": 2.0,
 		"speed": 2.5, "turn": 1.5, "pause": [0.8, 1.6], "keep": 4.2,  # keep = so nah kommt er heran
 		"stagger": 620.0,
 		# Unter 40 % Leben: 15 s schneller, dann überhitzt er und braucht 25 s bis zum nächsten Mal.
@@ -39,7 +40,7 @@ static var DEFS := {
 			"tail": {"shape": "cone", "reach": 6.0, "arc": 170.0, "back": true, "needs": "tail", "windup": 0.95, "recover": 1.1, "damage": 24.0, "log": "schwanz"},
 			"charge": {"shape": "dash", "glow": "head", "speed": 17.0, "track": 2.4, "lock": 0.4, "windup": 1.3, "recover": 1.5, "damage": 44.0, "log": "sturm"},
 			"beam": {"shape": "beam", "glow": "orb", "weak": "head", "sweep": 90.0, "time": 1.15, "track": 2.4, "lock": 0.7, "windup": 1.3, "recover": 1.4, "damage": 30.0, "log": "strahl"},
-			"mortar": {"shape": "rain", "glow": "stack", "weak": "body", "area": true, "reach": 2.0, "count": 5, "count_overclock": 7, "pylons": 2, "then": "charge", "windup": 1.3, "recover": 1.0, "damage": 20.0, "log": "moerser"},
+			"mortar": {"shape": "rain", "area": true, "reach": 2.0, "count": 5, "count_overclock": 7, "pylons": 2, "then": "charge", "windup": 1.3, "recover": 1.0, "damage": 20.0, "log": "moerser"},
 		},
 		# Mehrfach genannt = häufiger.
 		"pattern": {
@@ -50,7 +51,7 @@ static var DEFS := {
 		},
 		# Alpha im Nest: überschreibt Werte, parts kommen dazu.
 		"alpha": {
-			"name": "Alpha-Rammbock", "hp": 19500.0, "size": 1.2, "damage": 1.3,
+			"name": "Alpha-Rammbock", "hp": 17800.0, "size": 1.2, "damage": 1.3,
 			"parts": {
 				"spike": {"name": "Alpha-Dorn", "kind": "break", "offset": Vector3(0, 0, 0.9), "hp": 1100.0, "drop": "Alpha-Dorn"},
 			},
@@ -62,7 +63,7 @@ static var DEFS := {
 		"model": "marder",
 		"color": Color("c2408f"),
 		"route": ["pipes", "crater", "wreck", "crater", "grove", "field", "basin"],
-		"hp": 11500.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
+		"hp": 11000.0, "show_all": true, "size": 1.0, "damage": 1.0, "radius": 1.6, "spot_height": 1.25,
 		"speed": 6.4, "turn": 4.5, "pause": [0.9, 1.7], "keep": 3.0,
 		"stagger": 500.0,
 		"orbit": 6.0,                       # umkreist den Spieler in diesem Abstand
@@ -80,9 +81,9 @@ static var DEFS := {
 			"claw": {"shape": "cone", "reach": 4.6, "arc": 130.0, "windup": 0.6, "recover": 0.9, "damage": 18.0, "log": "kralle"},
 			"spin": {"shape": "circle", "reach": 4.8, "needs": ["left", "right"], "windup": 0.8, "recover": 1.1, "damage": 24.0, "log": "sichelkreis"},
 			"whip": {"shape": "cone", "reach": 7.0, "arc": 150.0, "back": true, "needs": "tail", "windup": 0.7, "recover": 0.9, "damage": 20.0, "log": "peitsche"},
-			"leap": {"shape": "dash", "length": 10.0, "speed": 21.0, "track": 8.0, "windup": 0.75, "recover": 1.1, "damage": 22.0, "log": "hechtsprung"},
-			"zigzag": {"shape": "dash", "glow": "legs", "weak": "body", "length": 10.0, "speed": 23.0, "track": 9.0, "repeat": 3, "again": 0.6, "windup": 1.3, "recover": 1.8, "damage": 22.0, "log": "zickzack"},
-			"wires": {"shape": "beam", "glow": "back", "weak": "body", "fan": [-28.0, 0.0, 28.0], "track": 5.0, "windup": 1.3, "recover": 1.2, "damage": 24.0, "log": "drahtfaecher"},
+			"leap": {"shape": "dash", "air": true, "length": 10.0, "speed": 21.0, "track": 8.0, "windup": 0.75, "recover": 1.1, "damage": 22.0, "log": "hechtsprung"},
+			"zigzag": {"shape": "dash", "air": true, "glow": "legs", "weak": "body", "length": 10.0, "speed": 23.0, "track": 9.0, "repeat": 3, "again": 0.6, "windup": 1.3, "recover": 1.8, "damage": 22.0, "log": "zickzack"},
+			"wires": {"shape": "beam", "glow": "orb", "weak": "body", "fan": [-28.0, 0.0, 28.0], "track": 5.0, "windup": 1.3, "recover": 1.2, "damage": 24.0, "log": "drahtfaecher"},
 		},
 		"pattern": {
 			"behind": ["whip", "whip", "leap"],
