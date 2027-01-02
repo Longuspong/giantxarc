@@ -486,7 +486,7 @@ func knock_down(time: float, text: String) -> void:
 	stagger = 0.0
 	dazed = false
 	repeats = 0
-	game.popup(position, text, Kit.SHIELD)
+	game.popup(position + Vector3(0, 1.8 * size, 0), text, Kit.SHIELD)  # über der Schadenszahl
 
 # ---------------------------------------------------------------- Unterbrechen
 

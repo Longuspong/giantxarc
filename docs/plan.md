@@ -1,6 +1,6 @@
 # Plan ab 0.7
 
-Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (0.7.1) das vorgezogene Grind-Paket (0.7.2) sowie Optik und Spielgefühl (0.7.3)**, als Nächstes folgt nach Rückmeldung der Rest von 0.7b. Dieser Plan gilt vor älteren Notizen in `design.md`.
+Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (0.7.1) das vorgezogene Grind-Paket (0.7.2) sowie Optik und Spielgefühl (0.7.3) und die neuen Kombos für Hammer und Klingen (0.7.4)**, als Nächstes folgt nach Rückmeldung der Rest von 0.7b. Dieser Plan gilt vor älteren Notizen in `design.md`.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
 
 ## 1. Was sich widersprochen hat und was jetzt gilt
@@ -66,14 +66,16 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 Anteile [VORSCHLAG]: Schnittschlag 85/15, Bruchschlag 85/15, Kernschlag 80/10/10, Hammer 70 Bruch, 20 Kern, 10 Schnitt.
 
 ### Doppelklingen: viel Körper, immer in Bewegung
-- `A A A A`: drei Schnitte aus der Hüfte, dann Scherenschnitt mit beiden Klingen.
-- `D`: **Schnitt-Dash**, ein Drehangriff durch den Gegner hindurch. Macht **Schnittschaden** und hat **keine iframes** [FEST].
-  - Erster Dash: etwas weiter als heute (4,8 → 5,5 m). Kostet Stamina.
-  - Zweiter Dash: nur wenn der erste trifft. Kostenlos, zwei Drittel so weit (3,7 m), mehr Schnittschaden [FEST].
+- `A A A A A` [FEST]: rechts, links, Schere, Stich mit beiden Klingen nach vorn, kleiner Drehschlag.
+- `A A A A(halten) A` [FEST]: Der Stich wird zur Serie, solange die Ausdauer reicht, halb Kern, halb Bruch. Danach der Drehschlag.
+- `A A D A D A(halten)` [FEST]: Dash, Drehangriff, Dash zurück (frei, wenn der erste traf), Drehangriff, solange die Ausdauer reicht, halb Schnitt, halb Kern.
+- `D`: **Schnitt-Dash** durch den Gegner hindurch. Macht **Schnittschaden** und hat **keine iframes** [FEST].
+  - Kein Kreisel, sondern eine waagerechte Schraube, kürzer als vorher, hin und zurück gleich weit [FEST]: je 4,4 m.
+  - Erster Dash kostet Stamina, der zweite nichts und schneidet stärker, aber nur wenn der erste trifft [FEST].
   - Sinn: ein Teil abtrennen, dann an der offenen Stelle Kernschaden machen [FEST].
+- Längere Kombos laden die Leiste schneller, auch beim Schwert [FEST].
 - Alle Angriffe sind leicht und lassen sich jederzeit abbrechen [FEST]. Das ist ihr Schutz: wegkommen statt unverwundbar sein.
 - Spätere Klingen dürfen den Drehangriff mit Bruchschaden haben [FEST].
-- `D A`: aus dem Dash direkt in den Scherenschnitt [VORSCHLAG].
 - Keine schwere Taste, erst so testen. Fehlt etwas, kommt sie als `A` halten zurück, nicht als eigene Taste [VORSCHLAG].
 - **Testfrage:** Kommen sie allein zurecht, oder sind sie zu verwundbar? Messung im Log: erlittener Schaden je Jagd. In 0.6 waren es im Schnitt
   41 mit Klingen und 32 mit dem Schwert. Ab etwa dem Doppelten des Schwerts nachbessern, zuerst beim Abbrechen, iframes zuletzt [VORSCHLAG].
@@ -106,13 +108,21 @@ Anteile [VORSCHLAG]: Schnittschlag 85/15, Bruchschlag 85/15, Kernschlag 80/10/10
 - `F` **Vergeltung** [VORSCHLAG]: geblockte Treffer füllen die Leiste; 2 s lang drehend vorwärts schneiden.
 
 ### Stanzhammer: lange ausholen, dann wummert es
-- `A A A`: echte Hammerschläge; trifft der dritte, gibt es eine Patrone (höchstens 3).
-- `S` halten: drei Ladestufen, kostet Stamina [FEST], 14 je Sekunde statt 24 [VORSCHLAG]. Ist sie leer, **schlägt er von selbst zu** [FEST].
+Prinzip [FEST]: **Leichte Schläge laden Patronen (höchstens 4), aufgeladene zünden sie.** Jede Ladestufe zündet eine. Fehlen Patronen, bleibt die
+Stufe, aber nur die gezündeten zählen als Faktor: ×1 / ×1,25 / ×1,7 / ×2,5 bei 0 bis 3 [Werte VORSCHLAG].
+
+- `A A A A A` [FEST]: schnell über den Kopf · kleiner Schlag nach links aus dem Boden · mit dem Schwung von links über den Kopf · Stoß nach vorn ·
+  rechts am Körper vorbei über den Kopf mit Hopser. Der dritte und fünfte laden je eine Patrone. Leichte Schläge haben 50–70 % der früheren Wucht.
+- `A A S` [FEST]: der Treffer gibt eine Patrone, egal wie viele vorher drin waren. Danach geht es mit `S S` weiter.
+- `S S S` [FEST]: jeder stärker als der davor. Ab Stufe 2 gibt direktes Weiterladen nach dem ersten eine Patrone, der zweite Treffer zwei.
+  Der zweite holt links am Körper vorbei aus, der dritte dreht sich weg und springt. Mit drei Patronen und voller Ladung **schmettert er jeden Giant
+  zu Boden**, egal was er gerade tut. Das geht mit 4 Patronen am Anfang oder mit 3 und `A A` davor. Er liegt 4 s [VORSCHLAG].
+- `S A A A` [FEST]: zwei kleine Schläge · Stoß · Drehung um sich selbst. Trifft die Drehung, gibt es zwei Patronen.
+- `D`: Sprung, ohne Richtung nach oben, sonst in Stickrichtung [FEST]. Dann `S` halten: Er schwebt und lädt, getroffen wird er dort nur von Angriffen
+  in die Luft [FEST]. Das sind Sprünge und der Mörser; Schweben kostet doppelt Ausdauer [VORSCHLAG].
+- `S` halten kostet Stamina [FEST], 14 je Sekunde [VORSCHLAG]. Ist sie leer, **schlägt er von selbst zu** [FEST].
 - Der schwere Schlag **unterbricht** [FEST] und geht genau in Stickrichtung [FEST: „hat richtig gut funktioniert“].
-- `D`: Sprung, ohne Richtung nach oben, sonst in Stickrichtung, deutlich höher als heute [FEST].
-- `F` **zündet immer eine Patrone** [VORSCHLAG, fasst alle Ideen in einer Taste zusammen]: am Boden Impuls-Slam, in der Luft
-  Sturz-Slam, beim Aufladen ein Schlag über die höchste Stufe hinaus.
-- Neuer Name für „Druckpatrone“: **Treibsatz** [VORSCHLAG]. Andere: Donnerladung, Wuchtladung, Schlagbolzen.
+- `F` **Impuls**: ein Schlag auf den Boden, erst dann läuft die Welle los [FEST]. Kostet eine Patrone [FEST], dafür nur noch 10 s Pause statt 18 [VORSCHLAG].
 
 ### Aussehen der Klingenaxt
 Vorlage (Bild vom Nutzer): langer Stiel, zwei schmale, geschwungene Klingen links und rechts, die von der Spitze bis kurz über den Griff
@@ -349,7 +359,8 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 | **0.7a Kampf, erster Test** | Drei Schadensarten, Kernschock, Farben · Tempo, Abbrechen, Waffe weg/bereit, Rennen · Schwert und Klingen neu · Rammbock mit aufgeladenen Angriffen, schmalen Treffern, Overclock-Angriffen · **Prüfstand** zuhause: Übungsgegner, der ständig auflädt | Kann man mit dem Schwert gut unterbrechen? Fehlt den Klingen etwas? |
 | **0.7.2 Grind-Paket** (gebaut) | Feuer und Kabelbrand-Marder · Stufen und Systemkerne · Klingenaxt, zwei Feuerwaffen · drei Rüstungssets · Fundstellen · Schmiede · Einführung am Prüfstand | Macht das Sammeln Spaß? Stimmen die Mengen? |
 | **0.7.3 Optik und Spielgefühl** (gebaut) | neuer Look · weichere Bewegung · Impuls als Welle · Marder gegen den Hammer · Messstand | Sieht es besser aus, läuft es runder? |
-| **0.7b Kampf, Rest** | Werte aus dem Test · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
+| **0.7.4 Neue Kombos** (gebaut) | Hammer mit vier Patronen · `S S S` schmettert um · Aufladen in der Luft · Klingen mit Serien und neuem Dash | Versteht man das Prinzip ohne Erklärung? |
+| **0.7b Kampf, Rest** | Werte aus dem Test · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
 | **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
 | **0.9 Fortschritt** | Schaltkreis statt Module · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
 | **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton | Kommen Fremde ohne Erklärung klar? |
@@ -445,6 +456,26 @@ Log löschen können. Umsetzung [VORSCHLAG]:
 Fragen nach 0.7.3: Läuft es flüssig? Reagiert die Figur gut oder rutscht sie? Ist der Marder mit dem Hammer jetzt fair?
 
 Fragen nach 0.7.1: Fühlt sich das Zielen mit den Klingen jetzt richtig an? Ist klar, wann man unterbrechen kann? Welche Haltung nutzt man, welche nie?
+
+### 0.7.4: Neue Kombos für Hammer und Klingen
+**Gebaut** nach der Vorlage des Nutzers, siehe Abschnitt 3. Dazu beim Bauen entschieden [VORSCHLAG]:
+- „50–70 % Wucht“ gilt für Schaden und Betäubung der leichten Schläge.
+- Serien starten nur, wenn man SCHLAG beim vierten Mal neu drückt und hält. Wer am Handy den Knopf die ganze Zeit hält, spielt die normale Kombo.
+- Der zweite und dritte `S` laden 25 % schneller, damit `S S S` in die 6 s eines unterbrochenen Giants passt.
+- Zwei Fehler behoben: Kombos zählten nach dem letzten Schlag endlos weiter (`A A S` ging nur in der ersten Runde), und ein gehaltenes SCHWER verfiel,
+  wenn man dabei getroffen wurde.
+- **Messstand berichtigt:** Der Bot konnte bis 0.7.3 keine Taste halten, lud also mit dem Hammer nie auf und blockte mit der Axt nie.
+  Die alten Hammer- und Axtwerte gelten nur für leichte Schläge. Neu:
+
+  | | Klingen | Schwert | Hammer | Axt |
+  |---|---|---|---|---|
+  | Rumpfschaden je s | 138 | 63 | 109 | 68 |
+  | Jagd Rammbock | 91–99 s | 114–118 s | 89–101 s | 122–130 s |
+  | Jagd Marder | 82–99 s | 84–90 s | 74–87 s | 98–109 s |
+
+  Der Hammer ist damit beim Bot die schnellste Waffe, weil er Patronen und Lücken perfekt nutzt. Erst am Log des Nutzers prüfen, dann senken.
+
+Fragen nach 0.7.4: Ist das Prinzip der Patronen klar? Schafft man `S S S` im Kampf? Sieht der Dash so aus wie gemeint?
 
 ### Lücken vor 0.7a
 Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:

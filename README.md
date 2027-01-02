@@ -10,8 +10,8 @@ Söldner-Jagden auf wilde ARCs.
 |---|---|
 | Linke Bildschirmhälfte ziehen | Laufen (der Stick entsteht unter dem Daumen) |
 | SCHLAG (halten = Kombo) | Leichter Angriff; mit weggesteckter Waffe zieht er sie in derselben Bewegung |
-| SCHWER / BLOCK | Schwerer Angriff (Schwert), blocken und kontern (Axt), halten zum Aufladen (Hammer, kostet Ausdauer; ist sie leer, schlägt er zu). Die Klingen haben keinen |
-| DASH / ROLLE / SCHRITT | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei |
+| SCHWER / BLOCK | Schwerer Angriff (Schwert), blocken und kontern (Axt), halten zum Aufladen (Hammer: je Ladestufe zündet eine Patrone; kostet Ausdauer, ist sie leer, schlägt er zu). Die Klingen haben keinen |
+| DASH / ROLLE / SPRUNG / SCHRITT | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei. Hammer: Sprung, dann SCHWER halten = schweben und aufladen |
 | DASH / ROLLE halten | Waffe wegstecken, danach RENNEN |
 | Fähigkeit | Klingen: ÜBERLADEN. Schwert: HALTUNG, dann SPEED, RUPTURE oder ENERGY. Hammer: IMPULS. Axt: VERGELTUNG |
 | WEG / ZIEHEN (klein, rechts oben) | Waffe wegstecken oder ziehen |
@@ -32,7 +32,7 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.7.3 (Optik und Spielgefühl)
+## Stand 0.7.4 (Neue Kombos für Hammer und Klingen)
 
 Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.md](docs/plan.md).
 
@@ -44,7 +44,7 @@ Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.
 - **Drei Schadensarten:** *Schnitt und Bruch öffnen, Kern tötet.* Schnitt (blau) trennt ✂-Teile ab, Bruch (gelb) bricht ◆-Teile, Kern (rot) wirkt auf offene Stellen doppelt. Jedes verlorene Teil kostet den Giant 5 % Leben (Kernschock).
 - **Unterbrechen:** Nur beim sichtbaren Aufladen und im Sprung. Ein türkiser Ring am Boden heißt: jetzt schwer schlagen (Schwert, Hammer) oder Impuls, dann liegt der Giant 6 s. Für die Klingen zählt die aufladende Stelle solange als offen.
 - **Trefferflächen:** die echten Umrisse der Giants. Zum Testen einblendbar („Umrisse der Giants zeigen“).
-- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch), Stanzhammer (Bruch), Klingenaxt (Schnitt, blockt und kontert). Dazu Kabelbrand-Klingen und Kabelbrand-Axt mit Feuer. Die drei Haltungen des Schwerts tauschen Schläge aus und machen alles zu einer Schadensart. Alle Kombos stehen im Spiel unter „Kombos und Farben“.
+- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch), Stanzhammer (Bruch; leichte Schläge laden bis zu vier Patronen, aufgeladene zünden sie), Klingenaxt (Schnitt, blockt und kontert). Dazu Kabelbrand-Klingen und Kabelbrand-Axt mit Feuer. Die drei Haltungen des Schwerts tauschen Schläge aus und machen alles zu einer Schadensart. Alle Kombos stehen im Spiel unter „Kombos und Farben“.
 - **Rammbock:** jeder Angriff hat eine eigene Haltung beim Ausholen; rote Flächen gibt es nur bei Flächenangriffen und solange ein Angriff neu ist. Strahl schwenkt von seiner rechten zur linken Seite. Stürmt er in einen stehen gebliebenen Pylon, betäubt er sich. Im Overclock beißt er dreimal und schwenkt zurück, danach überhitzt er.
 - **Drahtmarder:** flinker Gast ohne Nest, Element Feuer (Kabelbrand). Fast alles an ihm lässt sich abtrennen. Brennst du, hilft Ausweichen.
 - **Prüfstand (zuhause):** unzerstörbarer Übungsgegner mit allen drei Trefferorten. Lädt alle 5 s auf und zeigt Schaden je Art und das Ergebnis beim Unterbrechen.
@@ -52,7 +52,7 @@ Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.
 - **Fundstellen:** blanke Wrackplatten (Legierung) und türkise Kristalle in jedem Gebiet, mit jeder Waffe abzubauen.
 - **Einführung:** neue Spielstände üben kurz am Prüfstand, danach öffnet die Schmiede.
 - **Look:** eigene Shader in `shaders/` (`toon`, `ground`, `shadow`, `slash`), Formen in `kit.gd`.
-- **Impuls:** läuft als Welle los und wirkt erst, wo sie ankommt.
+- **Impuls:** ein Schlag auf den Boden, der eine Patrone kostet. Die Welle wirkt erst, wo sie ankommt.
 - **Spiel-Log:** Werkbank oder Pause → *Log kopieren*, danach auf Wunsch löschen. Enthält nur Sitzungen ab der aktuellen Version.
 
 Am PC öffnet **F** die Werkbank.
