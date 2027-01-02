@@ -3,7 +3,7 @@
 Android, Querformat, Iso von oben. Giant-Jagd mit Robotern (ARCs). Setting ähnlich xARC, **eigene Story**.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = noch nicht bestätigt.
 
-Diese Datei beschreibt den **gebauten Stand 0.7.0**. Was als Nächstes kommt und was sich dabei ändert, steht in [plan.md](plan.md);
+Diese Datei beschreibt den **gebauten Stand 0.7.0**, Änderungen seither (0.7.1 bis 0.7.3) stehen in `plan.md`, Abschnitte 0.7.1 bis 0.7.3. Was als Nächstes kommt und was sich dabei ändert, steht in [plan.md](plan.md);
 bei Widersprüchen gilt plan.md.
 
 ## Story [FEST]

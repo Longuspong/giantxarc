@@ -1,6 +1,6 @@
 # Plan ab 0.7
 
-Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (0.7.1) und das vorgezogene Grind-Paket (0.7.2)**, als Nächstes folgen Optik und Spielgefühl (0.7.3). Dieser Plan gilt vor älteren Notizen in `design.md`.
+Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (0.7.1) das vorgezogene Grind-Paket (0.7.2) sowie Optik und Spielgefühl (0.7.3)**, als Nächstes folgt nach Rückmeldung der Rest von 0.7b. Dieser Plan gilt vor älteren Notizen in `design.md`.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
 
 ## 1. Was sich widersprochen hat und was jetzt gilt
@@ -348,7 +348,7 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 |---|---|---|
 | **0.7a Kampf, erster Test** | Drei Schadensarten, Kernschock, Farben · Tempo, Abbrechen, Waffe weg/bereit, Rennen · Schwert und Klingen neu · Rammbock mit aufgeladenen Angriffen, schmalen Treffern, Overclock-Angriffen · **Prüfstand** zuhause: Übungsgegner, der ständig auflädt | Kann man mit dem Schwert gut unterbrechen? Fehlt den Klingen etwas? |
 | **0.7.2 Grind-Paket** (gebaut) | Feuer und Kabelbrand-Marder · Stufen und Systemkerne · Klingenaxt, zwei Feuerwaffen · drei Rüstungssets · Fundstellen · Schmiede · Einführung am Prüfstand | Macht das Sammeln Spaß? Stimmen die Mengen? |
-| **0.7.3 Optik und Spielgefühl** | weniger Low Poly, weniger hakelig | Sieht es besser aus, läuft es runder? |
+| **0.7.3 Optik und Spielgefühl** (gebaut) | neuer Look · weichere Bewegung · Impuls als Welle · Marder gegen den Hammer · Messstand | Sieht es besser aus, läuft es runder? |
 | **0.7b Kampf, Rest** | Werte aus dem Test · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
 | **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
 | **0.9 Fortschritt** | Schaltkreis statt Module · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
@@ -425,6 +425,24 @@ Der Hammer muss wie die Klingen den Schwanz abbekommen können.
   Marder Axt 118–135 s, Kabelbrand-Axt 131–140 s, Kabelbrand-Klingen 106–117 s. Der Bot kontert kaum, ein Mensch mit der Axt sollte schneller sein.
 
 Fragen nach 0.7.2: Stimmen die Mengen? Trifft man den Konter? Welches Set will man zuerst?
+
+### 0.7.3: Optik und Spielgefühl
+**Gebaut.** Wünsche des Nutzers [FEST]: weniger Low Poly, weniger hakelig, Impuls soll sichtbar wirken, Hammer gegen den Marder, eigener Messstand,
+Log löschen können. Umsetzung [VORSCHLAG]:
+- **Impuls ist eine echte Welle** (`impulse.gd`): läuft mit 20 m/s bis 7 m, wirkt genau dort und dann, wo sie ankommt. Keine Reichweitenprüfung vorab.
+- **Hammer gegen Marder:** Er war wirklich zu zäh, denn fast alle Teile lassen sich nur abtrennen. Jetzt gibt es einen **Rückenkamm zum Brechen**
+  (Drop: Panzersplitter, vorher Maskensplitter), weniger Leben (10.000) und weniger Widerstand; wuchtige Treffer bringen ihn ins **Straucheln**
+  (2,2 s langsamer, kein Haken). Der Bot braucht mit dem Hammer etwa 120 s statt 163 s, gegen den Rammbock 112–123 s. Streuung bleibt groß (99–201 s).
+- **Messstand** `tests/arena.sh [Läufe] [Stufe]`: Schaden am Übungsgegner und echte Jagden mit allen Grundwaffen. Der Prüfstand im Spiel schreibt seine
+  Werte jetzt ins Log (`pruefstand`); in den Logs bis 0.7.2 standen sie nicht. Rumpfschaden roh: Klingen 100, Schwert 70, Hammer 75, Axt 60 je s.
+- **Log:** nach dem Kopieren „Bisheriges Log löschen“ oder „Behalten“.
+- **Look:** eigene Shader mit drei Lichtstufen, Kantenlicht und gemaltem Boden; runde Formen, Tannen, Container; Rammbock, Alpha und Kleinvieh neu
+  gebaut. 2- bis 4-mal so viele Dreiecke bei etwa gleich vielen Zeichenaufrufen; **Bildrate auf dem Handy muss der Nutzer prüfen** (steht im Log).
+- **Spielgefühl:** Figur läuft an (0,07 s) und rollt aus (0,1 s), dreht weich und legt sich in die Kurve; Zielen und Treffer zählen weiter sofort.
+  Aus dem Ausweichen läuft man mit Schwung weiter. Wer nach einem Treffer lenkt, bricht das Auspendeln früher ab (leicht nach 60 %, schwer nach 85 %).
+  Hiebe ziehen als Sichel in Schlagrichtung durch, Giants geben bei Treffern nach, Schritte und Aufschläge machen Staub.
+
+Fragen nach 0.7.3: Läuft es flüssig? Reagiert die Figur gut oder rutscht sie? Ist der Marder mit dem Hammer jetzt fair?
 
 Fragen nach 0.7.1: Fühlt sich das Zielen mit den Klingen jetzt richtig an? Ist klar, wann man unterbrechen kann? Welche Haltung nutzt man, welche nie?
 

@@ -32,7 +32,7 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.7.2 (Grind-Paket)
+## Stand 0.7.3 (Optik und Spielgefühl)
 
 Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.md](docs/plan.md).
 
@@ -51,7 +51,9 @@ Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.
 - **Werkbank (zuhause):** Aufträge, Einstellungen und die **Schmiede**: sechs Waffen in drei Stufen, drei Rüstungssets zu je vier Teilen, Module, Materialliste mit Herkunft. Zerlegen gibt für 10 Credits alles zurück.
 - **Fundstellen:** blanke Wrackplatten (Legierung) und türkise Kristalle in jedem Gebiet, mit jeder Waffe abzubauen.
 - **Einführung:** neue Spielstände üben kurz am Prüfstand, danach öffnet die Schmiede.
-- **Spiel-Log:** Werkbank oder Pause → *Log kopieren*. Enthält nur Sitzungen ab der aktuellen Version.
+- **Look:** eigene Shader in `shaders/` (`toon`, `ground`, `shadow`, `slash`), Formen in `kit.gd`.
+- **Impuls:** läuft als Welle los und wirkt erst, wo sie ankommt.
+- **Spiel-Log:** Werkbank oder Pause → *Log kopieren*, danach auf Wunsch löschen. Enthält nur Sitzungen ab der aktuellen Version.
 
 Am PC öffnet **F** die Werkbank.
 
@@ -73,6 +75,7 @@ Inhalte sind Daten:
 ```
 godot --headless --import
 GODOT=godot tests/run.sh
+GODOT=godot tests/arena.sh 2   # Messstand: Schaden je Sekunde und echte Jagden mit allen Grundwaffen
 ```
 
 `tests/balance.gd` läuft dabei mit: Fehler, wenn eine Waffe eine andere in allem schlägt oder eine Haltung zu stark oder zu schwach ist; Warnung, wenn die gerechnete Jagddauer weit neben dem Ziel liegt.
