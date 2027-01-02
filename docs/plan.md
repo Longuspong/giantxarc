@@ -1,6 +1,6 @@
 # Plan ab 0.7
 
-Stand: 01.01.2027. **Gebaut ist 0.7a (Version 0.7.0), alles andere noch nicht.** 0.7b beginnt erst nach Rückmeldung und Log zu 0.7.0. Dieser Plan gilt vor älteren Notizen in `design.md`.
+Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (Version 0.7.1), alles andere noch nicht.** 0.7b beginnt erst nach Rückmeldung und Log zu 0.7.1. Dieser Plan gilt vor älteren Notizen in `design.md`.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
 
 ## 1. Was sich widersprochen hat und was jetzt gilt
@@ -62,6 +62,9 @@ wenn der Schlag durch ist. Ziel-Jagddauer: 2–3 Minuten statt 30–90 Sekunden 
 
 Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (ersetzt Impuls) · Gadget · Kit.
 
+**Jede Waffe macht wenigstens 10 % Schnitt und 10 % Bruch** [FEST], angezeigt wird je Treffer nur die höchste Zahl [FEST].
+Anteile [VORSCHLAG]: Schnittschlag 85/15, Bruchschlag 85/15, Kernschlag 80/10/10, Hammer 70 Bruch, 20 Kern, 10 Schnitt.
+
 ### Doppelklingen: viel Körper, immer in Bewegung
 - `A A A A`: drei Schnitte aus der Hüfte, dann Scherenschnitt mit beiden Klingen.
 - `D`: **Schnitt-Dash**, ein Drehangriff durch den Gegner hindurch. Macht **Schnittschaden** und hat **keine iframes** [FEST].
@@ -82,10 +85,13 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 - `D` ist eine Rolle mit iframes. Direkt danach `A` = Ausfallstoß, `S` = Rollhieb von oben [`A` FEST, `S` VORSCHLAG].
 - **Wutleiste** [FEST]: füllt sich durch Treffer, Kombos zählen mehr. Voll bleibt sie, solange man kämpft.
   Nach 4 s ohne Treffer sinkt sie langsam (leer nach etwa 20 s) [VORSCHLAG].
-- **Haltungen** bei voller Leiste [FEST], Dauer 20 s [VORSCHLAG]:
-  - `F A` **Speed Stance:** leichte Angriffe 30 % schneller, +30 % Schnitt.
-  - `F S` **Rupture Stance:** schwere Angriffe werfen eine kleine Energiewelle, +30 % Bruch, +30 % Wucht.
-  - `F F` **Energy Stance:** alle Treffer machen zur Hälfte Kernschaden.
+- **Haltungen** bei voller Leiste [FEST], Dauer 20 s [VORSCHLAG]. Eine Haltung **verändert leichte und schwere Angriffe** und macht
+  **alle Schläge zu einer Schadensart** [FEST]:
+  - `F A` **Speed Stance, Schnitt:** schwer wird zu schnellen, katanaartigen Schnitten, die dadurch noch besser unterbrechen. Leicht bleibt, 20 % schneller.
+  - `F S` **Rupture Stance, Bruch:** leicht wird zu sprungartigen Drehungen mit je einem Zwischenhieb. Schwer wirft eine Druckwelle, die
+    **jede Stelle auf ihrem Weg** trifft.
+  - `F F` **Energy Stance, Kern:** Stiche und Hiebe im Wechsel. Leicht schneller mit weniger Wucht, schwer langsamer mit mehr Wucht und Körper.
+  - Regel [VORSCHLAG]: In ihrem Fach ist jede Haltung die beste, aber höchstens 1,5-mal so gut wie ohne (prüft `balance.gd`).
 - Nicht mehr jeder Schlag ist eine Drehung [FEST].
 
 ### Klingenaxt: kontern und drehen
@@ -101,7 +107,8 @@ Tasten: **A** leicht · **S** schwer · **D** ausweichen · **F** Fähigkeit (er
 
 ### Stanzhammer: lange ausholen, dann wummert es
 - `A A A`: echte Hammerschläge; trifft der dritte, gibt es eine Patrone (höchstens 3).
-- `S` halten: drei Ladestufen, kostet Stamina [FEST]. Ist sie leer, hält er die Stufe [VORSCHLAG].
+- `S` halten: drei Ladestufen, kostet Stamina [FEST], 14 je Sekunde statt 24 [VORSCHLAG]. Ist sie leer, **schlägt er von selbst zu** [FEST].
+- Der schwere Schlag **unterbricht** [FEST] und geht genau in Stickrichtung [FEST: „hat richtig gut funktioniert“].
 - `D`: Sprung, ohne Richtung nach oben, sonst in Stickrichtung, deutlich höher als heute [FEST].
 - `F` **zündet immer eine Patrone** [VORSCHLAG, fasst alle Ideen in einer Taste zusammen]: am Boden Impuls-Slam, in der Luft
   Sturz-Slam, beim Aufladen ein Schlag über die höchste Stufe hinaus.
@@ -239,12 +246,16 @@ Jede Sache hat genau eine Aufgabe: **Stufe** = Stärke, **Waffe** = Element und 
 ## 5. Giants
 
 ### Unterbrechen
-- Nur **sichtbar aufgeladene** Angriffe lassen sich unterbrechen [FEST]. Knappes Fenster, aber mit Zeit zum Reagieren [FEST].
-- Hinweis: Das Körperteil, das auflädt, glüht türkis und wird heller, dazu später ein Ton [VORSCHLAG].
+- **Nur zwei Fälle** [FEST, geschärft nach 0.7.0]: während ein Angriff **sichtbar auflädt** (Strahl, Sturm, Laser) und **im Sprung**.
+  Alles andere bringt der Giant zu Ende, auch wenn er gerade voll betäubt wird; er fällt erst danach.
+- Die ersten 0,4 s des Aufladens zählen nicht [VORSCHLAG]: In 0.7.0 waren 12 von 28 Unterbrechungen Zufallstreffer in dieser Zeit.
+- Hinweis [VORSCHLAG, statt der leuchtenden Teile, die nach „Weihnachtsbaum“ aussahen]: eine türkise Kugel bzw. ein Teil lädt auf, und
+  **ein türkiser Ring am Boden heißt: jetzt**. Sonst gibt es keinen Ring. Später dazu ein Ton.
+- Springt ein Giant in einen schweren Hieb, zählt der schon ab der Hälfte des Ausholens [VORSCHLAG].
 - Fenster zum Start: **1,3 s** [VORSCHLAG]. Rechnung fürs Schwert: 0,4 s reagieren + bis 0,4 s laufender Schlag + 0,5 s ausholen.
   Deshalb unterbricht jeder schwere Hieb, nicht erst der dritte; auf den käme man nie rechtzeitig.
 - Belohnung stärker als der bisherige Impuls (4,5 s): Der Giant **fällt um und liegt 6 s** [VORSCHLAG].
-- Jede Waffe hat ihre Antwort auf das Aufladen [VORSCHLAG]: Schwert und Hammer unterbrechen, die Axt kontert den Treffer,
+- Jede Waffe hat ihre Antwort auf das Aufladen [Hammer FEST, sonst VORSCHLAG]: Schwert und Hammer unterbrechen mit jedem schweren Schlag, die Axt kontert den Treffer,
   die **Klingen bleiben dran**: Das glühende Teil zählt solange als offene Stelle (200 % Kern), dann rechtzeitig seitlich herausdashen.
 - „Perfekt ausgewichen“ heißt für alle Waffen: Der Angriff hätte dich getroffen, und du bist im letzten Moment weg. So gilt es auch ohne iframes.
 - Im Log messen: Versuche, Erfolge, zu früh, zu spät. Ziel mit dem Schwert: etwa jeder zweite Versuch sitzt.
@@ -259,13 +270,13 @@ noch bei Flächenangriffen. Vorschlag: Die ersten drei Male zeigt jeder neue Ang
 | Stampfer | mehr Schaden (+30 %) | nein |
 | Sturm | mehr Schaden (+30 %) | ja |
 | Laser | schwenkt im Viertelkreis von rechts nach links, im Overclock auch zurück | ja |
-| Mörser | bleibt, mit Pylonen | ja |
+| Mörser | bleibt, mit Pylonen | nein (lädt nicht sichtbar auf) |
 
 | Drahtmarder | Änderung | Unterbrechbar |
 |---|---|---|
 | Kralle | schmaler, je Seite | nein |
-| Hechtsprung | duckt sich sichtbar; bis zu vier Sprünge am Stück als Stamina-Prüfung | nein |
-| Zickzack | bleibt | nur beim ersten Ausholen |
+| Hechtsprung | duckt sich sichtbar; bis zu vier Sprünge am Stück als Stamina-Prüfung | im Sprung |
+| Zickzack | bleibt | beim Aufladen und im Sprung |
 | Ölsalve statt Drahtfächer | rechts, links, Mitte nacheinander; Pfützen bremsen | ja |
 | Klingenkette (nur wütend) | zieht dich heran; weg, sobald die Schwanzspitze ab ist | nein |
 
@@ -365,6 +376,33 @@ Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt,
 - Wegstecken mit gehaltenem `D`: Das Ausweichen kommt sofort, beim Weiterhalten nach 0,75 s das Wegstecken, danach rennt man.
 - Die große Druckwelle ist aus dem Code raus; für das spätere Schwert steckt sie im Commit `2ce0865`.
 
+### 0.7.1: Rückmeldung zu 0.7.0
+**Gebaut.** Was der Nutzer wollte [FEST] und was daraus wurde:
+- Finger verdecken nicht zu viel, Tempo passt: beides bleibt.
+- **Trefferflächen sind die echten Umrisse** statt Kreise (`outline.gd`): je Stelle ein Umriss aus dem Modell, alle 3 Bilder neu, gut 0,08 ms auf dem
+  Testrechner. Auch der Zusammenstoß mit dem Giant folgt ihnen. Einstellung „Umrisse der Giants zeigen“ zum Testen.
+- **Freies und gezieltes Schlagen verbunden:** Der Schlag geht in Stickrichtung; ein passendes Teil knapp daneben zieht ihn zu sich
+  (Klingen bis 55°, Schwert 40°, Hammer 25°, aufgeladen 0°) [Werte VORSCHLAG]. Ohne Stick sucht er das passende Teil.
+- Unterbrechen, Haltungen, Hammer und Mindestanteile: siehe Abschnitt 3 und 5.
+- **Kombo-Tabelle** samt Farben: Pause oder Werkbank → „Kombos und Farben“.
+- Kleines weißes Zeichen ✂ oder ◆ über dem Teil, das der nächste Schlag trifft, statt leuchtender Teile. Schnitt ist jetzt klar blau statt türkisnah.
+- Giant-Leben leicht gesenkt (12.800, Alpha 17.800, Marder 11.000), weil gemischte Arten je Treffer etwas weniger schaffen.
+- Bot mit +3, je 3 Läufe:
+
+  | | Klingen | Schwert | Hammer |
+  |---|---|---|---|
+  | Rammbock | 88–99 s | 103–129 s | 100–106 s |
+  | Drahtmarder | 67–72 s | 97–99 s | 93–106 s |
+
+- „Von oben nach unten fühlt es sich schneller an“: In der Welt sind alle Richtungen gleich (7,2 m/s). Das Bild zeigt aber rund 33 m in der Breite und
+  nur 23 m in der Höhe: von oben nach unten ist man in 3,2 s durch, quer in 4,6 s. Nichts geändert.
+
+Auswertung Log 0.7.0: 28 Unterbrechungen (Strahl 8, Sturm 8, Mörser 5, Zickzack 4, Drahtfächer 3), 12 davon in den ersten 0,35 s, also Zufall. Dazu brach
+die volle Betäubung 1–4-mal je Kampf jeden Angriff ab. Jagden: Klingen 67–117 s, Schwert 84–148 s, Hammer 91 s; etwa 9 Tode; 57–60 fps.
+
+Fragen nach 0.7.1: Fühlt sich das Zielen mit den Klingen jetzt richtig an? Ist klar, wann man unterbrechen kann? Welche Haltung nutzt man, welche nie?
+
+### Lücken vor 0.7a
 Lücken, die beim Abgleich mit dem Code auffielen, und wie sie gelöst werden [VORSCHLAG]:
 1. **Welches Teil wird getroffen?** Heute gehen heile Teile immer vor offenen Stellen, und auf dem Handy dreht sich jeder Schlag zur **Mitte** des
    Giants (`aim_direction` in `main.gd`). Klingen kämen so kaum an den Kern. Neu:

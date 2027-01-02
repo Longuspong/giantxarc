@@ -30,7 +30,7 @@ var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "sword": 0,
 const SETTINGS := {
 	"facing": ["Schläge ganz frei", "Aus: Schläge gehen in Stickrichtung, ein passendes Teil knapp daneben zieht sie zu sich. Ohne Stick suchen sie es selbst.\nEin: Schläge gehen immer genau dahin, wohin du schaust."],
 	"areas": ["Bodenflächen immer anzeigen", "Aus: Rote Flächen nur bei Flächenangriffen und solange ein Angriff neu ist."],
-	"outlines": ["Umrisse der Giants zeigen", "Zum Testen: blau Körper, gelb ◆, hellblau ✂, orange offen."],
+	"outlines": ["Umrisse der Giants zeigen", "Zum Testen, was wirklich getroffen wird: dunkelblau Körper, gelb ◆, hellblau ✂, orange offen."],
 	"vibration": ["Vibration", ""],
 	"shake": ["Kamerawackeln", ""],
 }
@@ -524,10 +524,10 @@ func _pause_menu() -> void:
 var COLORS := [
 	[Damage.COLORS.slash, "Blau: Schnitt", "Schadenszahl und Schwung. Trennt Teile mit ✂ ab."],
 	[Damage.COLORS["break"], "Gelb: Bruch", "Schadenszahl und Schwung. Bricht Teile mit ◆."],
-	[Damage.COLORS.core, "Rot: Kern", "Schadenszahl und Schwung. Nimmt am meisten Leben, an offenen Stellen doppelt."],
+	[Damage.COLORS.core, "Rot: Kern", "Schadenszahl und Schwung. Nimmt am meisten Leben,\nan offenen Stellen doppelt."],
 	[Kit.STEEL, "Blasse Zahl", "Diese Art taugt für dieses Teil kaum."],
 	[Kit.ENEMY, "Orange am Giant", "Offene Stelle, hier ist ein Teil ab."],
-	[Kit.PHASE, "Türkis am Giant", "Er lädt auf. Matt: gleich. Hell: jetzt unterbrechen. Auch im Sprung."],
+	[Kit.PHASE, "Türkis am Giant", "Er lädt auf. Ring am Boden: jetzt unterbrechen! Auch im Sprung."],
 	[Kit.DANGER, "Rot am Boden", "Hier trifft gleich sein Angriff."],
 	[Color.WHITE, "✂ oder ◆ über einem Teil", "Das trifft dein nächster Schlag."],
 ]
@@ -558,9 +558,7 @@ func open_guide(page: String, back: Callable) -> void:
 		chip.add_theme_stylebox_override("panel", style)
 		table.add_child(chip)
 		_label(table, row[0], 19).custom_minimum_size.x = 190
-		var text := _label(table, row[1], 17)
-		text.custom_minimum_size.x = 640
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label(table, row[1], 17).custom_minimum_size.x = 640
 	_button(box, "Zurück", back)
 
 ## back = Menü, in das man zurückkehrt.

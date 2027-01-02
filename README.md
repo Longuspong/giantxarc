@@ -10,15 +10,15 @@ Söldner-Jagden auf wilde ARCs.
 |---|---|
 | Linke Bildschirmhälfte ziehen | Laufen (der Stick entsteht unter dem Daumen) |
 | SCHLAG (halten = Kombo) | Leichter Angriff; mit weggesteckter Waffe zieht er sie in derselben Bewegung |
-| SCHWER | Schwerer Angriff (Schwert), halten zum Aufladen (Hammer, kostet Ausdauer). Die Klingen haben keinen |
+| SCHWER | Schwerer Angriff (Schwert), halten zum Aufladen (Hammer, kostet Ausdauer; ist sie leer, schlägt er zu). Die Klingen haben keinen |
 | DASH / ROLLE | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei |
 | DASH / ROLLE halten | Waffe wegstecken, danach RENNEN |
 | Fähigkeit | Klingen: ÜBERLADEN. Schwert: HALTUNG, dann SPEED, RUPTURE oder ENERGY. Hammer: IMPULS |
 | WEG / ZIEHEN (klein, rechts oben) | Waffe wegstecken oder ziehen |
 | KIT | Reparatur-Kit |
-| Pause-Knopf oder Android-Zurück | Pause, Einstellungen |
+| Pause-Knopf oder Android-Zurück | Pause, Einstellungen, Kombo-Tabelle und Farben |
 
-Schläge drehen sich zum passenden Teil in Reichweite; der Stick gibt die Richtung vor. In den Einstellungen lässt sich das abschalten („Schläge in Blickrichtung“).
+Schläge gehen in Stickrichtung; ein passendes Teil knapp daneben zieht sie zu sich. Ohne Stick suchen sie es selbst. In den Einstellungen lässt sich das abschalten („Schläge ganz frei“).
 
 Zum Testen am PC (`godot -- --touch` zeigt die Touch-Knöpfe): WASD, LMB/RMB (oder J/K), Leertaste, Q (Fähigkeit), R (Waffe weg/ziehen), E, Esc. Gamepad geht auch.
 
@@ -32,7 +32,7 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.7.0 (Kampf, erster Test)
+## Stand 0.7.1 (Kampf, erster Test)
 
 Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.md](docs/plan.md).
 
@@ -41,9 +41,10 @@ Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.
 - **Zuhause:** Ankommen heilt und füllt die Kits auf.
 - **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
 - **Nest:** Loch im Boden an einem von vier Plätzen, 3 Höhlen, am Ende der Alpha. Nach dem Sieg erscheint ein Aufstieg; das Nest ist dann leer und später taucht woanders ein neues auf.
-- **Drei Schadensarten:** *Schnitt und Bruch öffnen, Kern tötet.* Schnitt (hellblau) trennt ✂-Teile ab, Bruch (gelb) bricht ◆-Teile, Kern (rot) wirkt auf offene Stellen doppelt. Jedes verlorene Teil kostet den Giant 5 % Leben (Kernschock).
-- **Unterbrechen:** Leuchtet etwas am Giant türkis, lädt er auf. Ein schwerer Schwerthieb oder der Impuls des Hammers wirft ihn dann für 6 s um. Für die Klingen zählt die leuchtende Stelle solange als offen.
-- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch, drei Haltungen), Stanzhammer (Bruch).
+- **Drei Schadensarten:** *Schnitt und Bruch öffnen, Kern tötet.* Schnitt (blau) trennt ✂-Teile ab, Bruch (gelb) bricht ◆-Teile, Kern (rot) wirkt auf offene Stellen doppelt. Jedes verlorene Teil kostet den Giant 5 % Leben (Kernschock).
+- **Unterbrechen:** Nur beim sichtbaren Aufladen und im Sprung. Ein türkiser Ring am Boden heißt: jetzt schwer schlagen (Schwert, Hammer) oder Impuls, dann liegt der Giant 6 s. Für die Klingen zählt die aufladende Stelle solange als offen.
+- **Trefferflächen:** die echten Umrisse der Giants. Zum Testen einblendbar („Umrisse der Giants zeigen“).
+- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch), Stanzhammer (Bruch). Die drei Haltungen des Schwerts tauschen Schläge aus und machen alles zu einer Schadensart. Alle Kombos stehen im Spiel unter „Kombos und Farben“.
 - **Rammbock:** jeder Angriff hat eine eigene Haltung beim Ausholen; rote Flächen gibt es nur bei Flächenangriffen und solange ein Angriff neu ist. Strahl schwenkt von seiner rechten zur linken Seite. Stürmt er in einen stehen gebliebenen Pylon, betäubt er sich. Im Overclock beißt er dreimal und schwenkt zurück, danach überhitzt er.
 - **Drahtmarder:** flinker Gast ohne Nest, fast alles an ihm lässt sich abtrennen. Wird in 0.7b überarbeitet.
 - **Prüfstand (zuhause):** unzerstörbarer Übungsgegner mit allen drei Trefferorten. Lädt alle 5 s auf und zeigt Schaden je Art und das Ergebnis beim Unterbrechen.
@@ -62,7 +63,8 @@ Inhalte sind Daten:
 | `scripts/orders.gd` | Aufträge als Etappen |
 | `scripts/items.gd` | Rezepte, Kombinationen und ihre Wirkung |
 | `scripts/damage.gd` | Schadensarten, Trefferorte, Kernschock, Elemente (vorbereitet) |
-| `scripts/weapons.gd` | Waffenklassen, Kombos, Ausweichen, Haltungen (`wave.gd` = Energiewelle) |
+| `scripts/weapons.gd` | Waffenklassen, Kombos, Ausweichen, Haltungen, Kombo-Tabelle (`wave.gd` = Energiewelle) |
+| `scripts/outline.gd` | Umrisse der Giant-Teile als Trefferflächen |
 | `scripts/monarc.gd` | Aussehen und Posen der Spielfigur und ihrer Waffen |
 | `scripts/rooms.gd` | Karte, Nestplätze, heimischer ARC |
 
@@ -71,7 +73,7 @@ godot --headless --import
 GODOT=godot tests/run.sh
 ```
 
-`tests/balance.gd` läuft dabei mit: Fehler, wenn eine Waffe eine andere in allem schlägt; Warnung, wenn die gerechnete Jagddauer weit neben dem Ziel liegt.
+`tests/balance.gd` läuft dabei mit: Fehler, wenn eine Waffe eine andere in allem schlägt oder eine Haltung zu stark oder zu schwach ist; Warnung, wenn die gerechnete Jagddauer weit neben dem Ziel liegt.
 
 Der Test-Bot ist unverwundbar: Er prüft, dass die Waffen die Jagd beenden können, nicht die Schwierigkeit.
 

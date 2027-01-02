@@ -54,7 +54,7 @@ var rng := RandomNumberGenerator.new()
 
 var body: Node3D
 var core: MeshInstance3D
-var base_ring: MeshInstance3D
+var base_ring: MeshInstance3D   # türkis am Boden, nur solange man ihn unterbrechen kann
 var rig := {}              # bewegliche Glieder, siehe models.gd
 var spots := {}            # Teil -> leuchtende offene Stelle
 var glows := {}            # Stelle -> Leuchthülle {"mat", "nodes"}
@@ -81,7 +81,8 @@ func _ready() -> void:
 	scale = Vector3.ONE * size
 	roam_goal = position
 	Kit.sector(self, 0.0, def.radius + 0.3, 360, Color(Kit.INK, 0.22)).position.y = 0.03
-	base_ring = Kit.sector(self, def.radius + 0.5, def.radius + 0.75, 360, Kit.ENEMY)
+	base_ring = Kit.sector(self, def.radius + 0.5, def.radius + 0.8, 360, Color(Kit.PHASE, 0.95))
+	base_ring.visible = false
 	orbit_side = 1.0 if rng.randf() < 0.5 else -1.0
 	body = Node3D.new()
 	add_child(body)
@@ -530,7 +531,7 @@ func _update_glow() -> void:
 	if now_ and not ready_shown and not jumping():
 		game.ring(position, radius + 1.6, Kit.PHASE)
 	ready_shown = now_
-	base_ring.material_override.albedo_color = Kit.PHASE if now_ else Kit.ENEMY
+	base_ring.visible = now_
 	for place in glows:
 		var color := Color(Kit.PHASE, 0.0)
 		if place == hot:

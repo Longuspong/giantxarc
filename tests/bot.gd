@@ -768,9 +768,11 @@ func _part_kampf(w: World) -> void:
 		_check("%s lädt sichtbar auf, 1,3 s" % id, b.charging() and is_equal_approx(b.timer, 1.3))
 		b.timer = 1.1
 		b.take_hit(p.position, Vector3(0, 0, 1), heavy)
-		_check("  Zufallstreffer ganz am Anfang zählt nicht", b.charging())
+		b._update_glow()
+		_check("  Zufallstreffer ganz am Anfang zählt nicht, noch kein Ring", b.charging() and not b.base_ring.visible)
 		b.timer = 0.3
 		b._update_glow()
+		_check("  Ring zeigt: jetzt", b.base_ring.visible)
 		Models.animate(b, 0.5)
 		await _shot("laden_" + id)
 		b.take_hit(p.position, Vector3(0, 0, 1), _hit(10.0, Weapons.SLASH, {"reach": 6.0}))
@@ -1100,9 +1102,11 @@ func _part_pruefstand(w: World) -> void:
 	game.pause()
 	game.open_settings(game._pause_menu)
 	await _shot("einstellungen")
+	if shots == "":
+		root.size = Vector2i(1280, 720)  # ohne Fenster ist es 64 x 64, dann stimmen die Schrifthöhen nicht
 	for page in ["sword", "blades", "hammer", "colors"]:
 		game.open_guide(page, game._pause_menu)
-		await _frames(2)
+		await _frames(4)
 		await _shot("kombos_" + page)
 		var panel: Control = game.menu.get_child(0)
 		_check("Kombo-Tabelle %s passt auf den Schirm %s" % [page, panel.size], panel.size.y <= 715.0 and panel.size.x <= 1270.0)

@@ -36,19 +36,25 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
   | Offene Stelle | 100 % | 100 % | 200 % |
 
   Am Teil selbst: passende Art 100 %, falsche 25 %, Kern 10 %. Jedes verlorene Teil kostet 5 % des Giant-Lebens (**Kernschock**).
-- **Unterbrechen** [FEST]: nur bei aufgeladenen Angriffen (etwas leuchtet 1,3 s türkis). Schwerer Schwerthieb oder Impuls
-  des Hammers: Giant fällt 6 s um. Für Kernschaden zählt die leuchtende Stelle solange als offen.
+- **Unterbrechen** [FEST]: nur beim sichtbaren Aufladen (nach 0,4 s) und im Sprung; ein türkiser Ring am Boden zeigt: jetzt. Schwerer Schlag
+  von Schwert oder Hammer oder der Impuls: Giant fällt 6 s um. Alle anderen Angriffe bringt er zu Ende, auch bei voller Betäubung.
+  Für Kernschaden zählt die aufladende Stelle solange als offen.
+- **Trefferflächen** [FEST]: die echten Umrisse der Giant-Teile (`outline.gd`), auch beim Anrempeln.
+- **Farben:** Blau Schnitt, Gelb Bruch, Rot Kern · Türkis lädt auf · Orange offene Stelle · Rot am Boden Gefahr. Steht im Spiel unter „Kombos und Farben“.
 - **Rote Flächen** [FEST]: nur bei Flächenangriffen, die ersten 3 Male bei einem neuen Angriff oder per Einstellung.
   Sonst liest man die Haltung des Giants.
 - **Drei Waffenklassen** [FEST]:
   - *Doppelklingen:* Kern, 20 % kritisch. Dash ist ein Schnitt-Angriff ohne Schutz; trifft er, ist ein zweiter frei.
     Überladen = 30 % schneller und +30 % kritisch für 8 s. Kein schwerer Angriff.
   - *Trennschwert:* leicht Schnitt, schwer Bruch, Wechsel verkettet sich. Rolle mit kurzem Schutz, danach Ausfallstoß oder
-    Rollhieb. Volle Wut: SPEED, RUPTURE oder ENERGY für 20 s.
-  - *Stanzhammer:* 75 % Bruch, 25 % Kern, langsam, meister Schaden je Schlag. Aufladen kostet Ausdauer. Impuls alle 18 s.
+    Rollhieb. Volle Wut: 20 s Haltung mit eigenen Schlägen in einer Schadensart: SPEED (Schnitt, schwer = Katana-Schnitte),
+    RUPTURE (Bruch, leicht = Sprungdrehungen, schwer = Wellen durch mehrere Teile), ENERGY (Kern, Stiche und Hiebe).
+  - *Stanzhammer:* 70 % Bruch, 20 % Kern, langsam, meister Schaden je Schlag. Aufladen kostet Ausdauer; ist sie leer, schlägt er zu.
+    Jeder schwere Schlag unterbricht. Impuls alle 18 s.
+  - Jeder Schlag macht mindestens 10 % Schnitt und Bruch; angezeigt wird nur die höchste Zahl [FEST].
 - **Waffe ziehen und wegstecken** [FEST]: Rennen geht nur mit weggesteckter Waffe.
 - **Kritisch** = doppelter Schaden [FEST]. Nur Doppelklingen haben von Haus aus eine Chance; Module können sie geben.
-- **Zielen:** Schläge drehen sich zum passenden Teil in Reichweite, der Stick gibt die Richtung vor; abschaltbar.
+- **Zielen:** Schläge gehen in Stickrichtung, ein passendes Teil knapp daneben zieht sie zu sich (je Waffe 25–55°, aufgeladener Hammer 0°). Ohne Stick suchen sie es selbst. Abschaltbar.
 - **Jeder Giant hat eine Eigenart** [FEST]:
   - *Rammbock:* träge und zäh. Beißt (im Overclock dreimal), schwenkt Schwanz und Strahl, stürmt, stampft, feuert Mörser. Overclock unter 40 % Leben, 15 s lang, dann Überhitzung und 25 s Pause.
     Einzelne Mörsereinschläge bleiben als Pylonen stehen, an denen er sich im Sturm selbst betäubt; sonst gibt es keine Pylonen.
