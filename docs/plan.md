@@ -1,6 +1,6 @@
 # Plan ab 0.7
 
-Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (Version 0.7.1), alles andere noch nicht.** 0.7b beginnt erst nach Rückmeldung und Log zu 0.7.1. Dieser Plan gilt vor älteren Notizen in `design.md`.
+Stand: 02.01.2027. **Gebaut ist 0.7a samt Nachbesserung (0.7.1) und das vorgezogene Grind-Paket (0.7.2)**, als Nächstes folgen Optik und Spielgefühl (0.7.3). Dieser Plan gilt vor älteren Notizen in `design.md`.
 **[FEST]** = vom Nutzer entschieden · **[VORSCHLAG]** = Idee dazu, wird so gebaut, wenn kein Einspruch kommt.
 
 ## 1. Was sich widersprochen hat und was jetzt gilt
@@ -347,9 +347,11 @@ Jedes Paket endet mit Tests, Commit und APK. So gibt es immer eine spielbare Fas
 | Version | Inhalt | Testfrage |
 |---|---|---|
 | **0.7a Kampf, erster Test** | Drei Schadensarten, Kernschock, Farben · Tempo, Abbrechen, Waffe weg/bereit, Rennen · Schwert und Klingen neu · Rammbock mit aufgeladenen Angriffen, schmalen Treffern, Overclock-Angriffen · **Prüfstand** zuhause: Übungsgegner, der ständig auflädt | Kann man mit dem Schwert gut unterbrechen? Fehlt den Klingen etwas? |
-| **0.7b Kampf, Rest** | Werte aus dem Test · Klingenaxt · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
+| **0.7.2 Grind-Paket** (gebaut) | Feuer und Kabelbrand-Marder · Stufen und Systemkerne · Klingenaxt, zwei Feuerwaffen · drei Rüstungssets · Fundstellen · Schmiede · Einführung am Prüfstand | Macht das Sammeln Spaß? Stimmen die Mengen? |
+| **0.7.3 Optik und Spielgefühl** | weniger Low Poly, weniger hakelig | Sieht es besser aus, läuft es runder? |
+| **0.7b Kampf, Rest** | Werte aus dem Test · Hammer mit Sprung und Treibsatz · Drahtmarder neu, Wut | Fühlt sich jede Waffe anders und schwer genug an? |
 | **0.8 Region** | Stilprobe · Räume, Formen, Höhen, Klettern · Ressourcen, Schrotthunde · Giants mit mehr Detail | Bleibt man gern dort? |
-| **0.9 Fortschritt** | Waffenstufen mit Teilen · Schaltkreis statt Module · zwei Rüstungssets · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
+| **0.9 Fortschritt** | Schaltkreis statt Module · zwei Gadgets · Station, Schiff, Basislager in einfacher Form | Jagt man gezielt? |
 | **0.10 MVP** | Drei Aufträge mit Etappen · Tutorial · Ton | Kommen Fremde ohne Erklärung klar? |
 
 Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt, Elemente, Druckwellen-Schwert, Fernkampf, Boss-Rush, weitere Welten.
@@ -399,6 +401,30 @@ Nach dem MVP: mehrere Waffen je Typ, Neu-Würfeln raus, langsamerer Fortschritt,
 
 Auswertung Log 0.7.0: 28 Unterbrechungen (Strahl 8, Sturm 8, Mörser 5, Zickzack 4, Drahtfächer 3), 12 davon in den ersten 0,35 s, also Zufall. Dazu brach
 die volle Betäubung 1–4-mal je Kampf jeden Angriff ab. Jagden: Klingen 67–117 s, Schwert 84–148 s, Hammer 91 s; etwa 9 Tode; 57–60 fps.
+
+### 0.7.2: Grind-Paket
+Wunsch des Nutzers [FEST]: mehr zum Grinden schon im Test. Der Rammbock bleibt Titan, der Marder wird **Feuer (Kabelbrand)** und gibt eine Variante für
+Doppelklingen und Klingenaxt. Je ein Rüstungsset pro Giant und eines für den Schrottplatz. Ein richtiges Schmiede-Menü, alles nach dem Tutorial mit kurzer Erklärung.
+Der Hammer muss wie die Klingen den Schwanz abbekommen können.
+
+**So gebaut** [Werte und Namen VORSCHLAG]:
+- **Waffen:** vier Grundwaffen in Titan von Anfang an, dazu Kabelbrand-Klingen und Kabelbrand-Axt. Klasse = Bewegungen und Rolle, Element und Eigenheit je Waffe.
+- **Stufen** roh 100 %, gehärtet 120 %, veredelt 140 %, Kosten nach der Tabelle in Abschnitt 3. Waffen aus Giant-Teilen sind beim Bauen gleich gehärtet.
+- **Feuer:** 20 % des Schadens. 480 Feuerschaden, dann brennt der Giant 8 s und verliert 4 % Leben; danach jedes Mal das 1,5-Fache nötig. Feuer-Giants: halbe Wirkung, doppeltes Konto.
+  Titan-Waffen haben 10 % mehr Wucht.
+- **Kabelbrand-Marder:** Laser und Schweif setzen dich in Brand (2 Leben je halbe Sekunde, tötet nicht allein), der Zickzack lässt Flammen liegen. **Ausweichen löscht.**
+- **Klingenaxt** wie in Abschnitt 3: vier Schläge, der erste und letzte gehalten aufgeladen; Block, Rundumschlag, Konter (0,24 s), Vergeltung.
+- **Sets:** Bergungsset (Schrottplatz: Kits, Fundstellen), Rammwerk (schwer: Aufladen und Blocken billiger, steht fest), Kabelbrand (leicht: Ausweichen billiger, perfektes Ausweichen füllt die Leiste). Man sieht jedes Teil an der Figur.
+- **Fundstellen:** vier je Gebiet, zwei im Nest, je Ausflug neu. Drei Stück Legierung oder Kristall.
+- **Schmiede:** Liste, drehende Vorschau, Kosten mit Bestand und **Herkunft**. „Merken“ zeigt draußen, was noch fehlt. Module bleiben bis zum Schaltkreis als eigener Reiter.
+- **Einführung:** vier Schritte am Prüfstand, überspringbar. Danach ist die Schmiede offen und erklärt jeden Reiter einmal.
+- **Schwanz für alle:** Steht ein Teil allein vorn im Weg (der Schwanz, wenn man dahinter steht), trifft es jede Waffe. Hammer 20 % Schnitt statt 10 %, Klingen ebenso.
+  Nachgerechnet braucht der Hammer gut doppelt so viel Schaden wie das Schwert, vorher dreimal so viel, und der Schlag zog lieber zu den Bruchstellen.
+- Alte Spielstände: +1 bis +4 → gehärtet, +5 → veredelt, Alpha-Kern → Titan-Systemkern, Marder-Kern → Feuer-Systemkern, Rammpanzer → Rammharnisch.
+- Bot, gehärtet, je 2 Läufe: Rammbock Schwert 95–116 s, Hammer 111–116 s, Kabelbrand-Klingen 101–104 s, Axt 134–149 s, Kabelbrand-Axt 120–135 s.
+  Marder Axt 118–135 s, Kabelbrand-Axt 131–140 s, Kabelbrand-Klingen 106–117 s. Der Bot kontert kaum, ein Mensch mit der Axt sollte schneller sein.
+
+Fragen nach 0.7.2: Stimmen die Mengen? Trifft man den Konter? Welches Set will man zuerst?
 
 Fragen nach 0.7.1: Fühlt sich das Zielen mit den Klingen jetzt richtig an? Ist klar, wann man unterbrechen kann? Welche Haltung nutzt man, welche nie?
 

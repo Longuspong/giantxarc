@@ -58,7 +58,7 @@ func rebuild() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1180, 676)
+	panel.custom_minimum_size = Vector2(1250, 676)
 	center.add_child(panel)
 	var box := _box(panel, true, 10)
 	var head := _box(box, false, 10)
@@ -172,7 +172,7 @@ func _armor(main: Node) -> void:
 	var shown: Dictionary = game.save.armor.duplicate()
 	shown[slot] = id
 	_preview(main, "", shown)
-	var d := _detail(main, s.pieces[slot].name, "%s · Set %s · +%d Leben%s" % [Items.ARMOR_SLOTS[slot], s.name, s.hp, "" if s.move == 1.0 else ", %d %% Tempo" % roundi((s.move - 1.0) * 100)])
+	var d := _detail(main, s.pieces[slot].name, "%s · Set %s · +%d Leben%s" % [Items.ARMOR_SLOTS[slot], s.name, s.hp, "" if s.move == 1.0 else ", %+d %% Tempo" % roundi((s.move - 1.0) * 100)])
 	var count: int = Items.set_counts(game.save.armor.values()).get(set_, 0)
 	_text(d, "Set-Bonus (angelegt: %d von 4)" % count, 17)
 	for k in [[2, "two"], [4, "four"]]:

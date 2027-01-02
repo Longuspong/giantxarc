@@ -10,10 +10,10 @@ Söldner-Jagden auf wilde ARCs.
 |---|---|
 | Linke Bildschirmhälfte ziehen | Laufen (der Stick entsteht unter dem Daumen) |
 | SCHLAG (halten = Kombo) | Leichter Angriff; mit weggesteckter Waffe zieht er sie in derselben Bewegung |
-| SCHWER | Schwerer Angriff (Schwert), halten zum Aufladen (Hammer, kostet Ausdauer; ist sie leer, schlägt er zu). Die Klingen haben keinen |
-| DASH / ROLLE | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei |
+| SCHWER / BLOCK | Schwerer Angriff (Schwert), blocken und kontern (Axt), halten zum Aufladen (Hammer, kostet Ausdauer; ist sie leer, schlägt er zu). Die Klingen haben keinen |
+| DASH / ROLLE / SCHRITT | Ausweichen in Stickrichtung. Klingen: Schnitt-Dash, ein Angriff ohne Schutz; trifft er, ist ein zweiter frei |
 | DASH / ROLLE halten | Waffe wegstecken, danach RENNEN |
-| Fähigkeit | Klingen: ÜBERLADEN. Schwert: HALTUNG, dann SPEED, RUPTURE oder ENERGY. Hammer: IMPULS |
+| Fähigkeit | Klingen: ÜBERLADEN. Schwert: HALTUNG, dann SPEED, RUPTURE oder ENERGY. Hammer: IMPULS. Axt: VERGELTUNG |
 | WEG / ZIEHEN (klein, rechts oben) | Waffe wegstecken oder ziehen |
 | KIT | Reparatur-Kit |
 | Pause-Knopf oder Android-Zurück | Pause, Einstellungen, Kombo-Tabelle und Farben |
@@ -32,11 +32,11 @@ godot --headless --export-release Android build/giantxarc.apk
 
 Den Signierschlüssel liefern `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD`. Er liegt nicht im Repo.
 
-## Stand 0.7.1 (Kampf, erster Test)
+## Stand 0.7.2 (Grind-Paket)
 
 Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.md](docs/plan.md).
 
-- **Welt:** Zuhause und 6 Gebiete, verbunden durch begehbare Gänge ohne Ladeschnitt. Laternen im Gang leuchten in der Farbe des Ziels. Nur ein Kompass (blauer Zeiger = Zuhause, im Nest = Aufstieg). Zwei Giants wandern auf eigenen Routen: orange Spuren führen zum Rammbock, magentafarbene zum Drahtmarder.
+- **Welt:** Zuhause und 6 Gebiete, verbunden durch begehbare Gänge ohne Ladeschnitt. Laternen im Gang leuchten in der Farbe des Ziels. Nur ein Kompass (blauer Zeiger = Zuhause, im Nest = Aufstieg). Zwei Giants wandern auf eigenen Routen: orange Spuren führen zum Rammbock, rote zum Drahtmarder.
 - **Aufmerksamkeit:** Gegner bemerken dich erst aus der Nähe oder wenn du sie triffst. Fliehst du aus dem Raum, geben sie auf.
 - **Zuhause:** Ankommen heilt und füllt die Kits auf.
 - **Schrottlinge:** kleines Viehzeug im Rudel, bringt Schrott.
@@ -44,11 +44,13 @@ Gebauter Stand: [docs/design.md](docs/design.md). Wie es weitergeht: [docs/plan.
 - **Drei Schadensarten:** *Schnitt und Bruch öffnen, Kern tötet.* Schnitt (blau) trennt ✂-Teile ab, Bruch (gelb) bricht ◆-Teile, Kern (rot) wirkt auf offene Stellen doppelt. Jedes verlorene Teil kostet den Giant 5 % Leben (Kernschock).
 - **Unterbrechen:** Nur beim sichtbaren Aufladen und im Sprung. Ein türkiser Ring am Boden heißt: jetzt schwer schlagen (Schwert, Hammer) oder Impuls, dann liegt der Giant 6 s. Für die Klingen zählt die aufladende Stelle solange als offen.
 - **Trefferflächen:** die echten Umrisse der Giants. Zum Testen einblendbar („Umrisse der Giants zeigen“).
-- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch), Stanzhammer (Bruch). Die drei Haltungen des Schwerts tauschen Schläge aus und machen alles zu einer Schadensart. Alle Kombos stehen im Spiel unter „Kombos und Farben“.
+- **Waffen:** Doppelklingen (Kern, Schnitt-Dash), Trennschwert (leicht = Schnitt, schwer = Bruch), Stanzhammer (Bruch), Klingenaxt (Schnitt, blockt und kontert). Dazu Kabelbrand-Klingen und Kabelbrand-Axt mit Feuer. Die drei Haltungen des Schwerts tauschen Schläge aus und machen alles zu einer Schadensart. Alle Kombos stehen im Spiel unter „Kombos und Farben“.
 - **Rammbock:** jeder Angriff hat eine eigene Haltung beim Ausholen; rote Flächen gibt es nur bei Flächenangriffen und solange ein Angriff neu ist. Strahl schwenkt von seiner rechten zur linken Seite. Stürmt er in einen stehen gebliebenen Pylon, betäubt er sich. Im Overclock beißt er dreimal und schwenkt zurück, danach überhitzt er.
-- **Drahtmarder:** flinker Gast ohne Nest, fast alles an ihm lässt sich abtrennen. Wird in 0.7b überarbeitet.
+- **Drahtmarder:** flinker Gast ohne Nest, Element Feuer (Kabelbrand). Fast alles an ihm lässt sich abtrennen. Brennst du, hilft Ausweichen.
 - **Prüfstand (zuhause):** unzerstörbarer Übungsgegner mit allen drei Trefferorten. Lädt alle 5 s auf und zeigt Schaden je Art und das Ergebnis beim Unterbrechen.
-- **Werkbank (zuhause):** Waffe wählen, aufwerten, bauen, 2 Modulplätze je Waffe, Zerlegen für 10 Credits, Auftrag, Logbuch, Einstellungen.
+- **Werkbank (zuhause):** Aufträge, Einstellungen und die **Schmiede**: sechs Waffen in drei Stufen, drei Rüstungssets zu je vier Teilen, Module, Materialliste mit Herkunft. Zerlegen gibt für 10 Credits alles zurück.
+- **Fundstellen:** blanke Wrackplatten (Legierung) und türkise Kristalle in jedem Gebiet, mit jeder Waffe abzubauen.
+- **Einführung:** neue Spielstände üben kurz am Prüfstand, danach öffnet die Schmiede.
 - **Spiel-Log:** Werkbank oder Pause → *Log kopieren*. Enthält nur Sitzungen ab der aktuellen Version.
 
 Am PC öffnet **F** die Werkbank.
@@ -61,8 +63,8 @@ Inhalte sind Daten:
 |---|---|
 | `scripts/giants.gd` | Giants: Werte, Teile, Angriffe, Route, Beute, Alpha (Körper in `models.gd`) |
 | `scripts/orders.gd` | Aufträge als Etappen |
-| `scripts/items.gd` | Rezepte, Kombinationen und ihre Wirkung |
-| `scripts/damage.gd` | Schadensarten, Trefferorte, Kernschock, Elemente (vorbereitet) |
+| `scripts/items.gd` | Waffen, Stufen, Rüstungssets, Module und ihre Wirkung (Menü in `forge.gd`, Aussehen aller Menüs in `look.gd`) |
+| `scripts/damage.gd` | Schadensarten, Trefferorte, Kernschock, Elemente |
 | `scripts/weapons.gd` | Waffenklassen, Kombos, Ausweichen, Haltungen, Kombo-Tabelle (`wave.gd` = Energiewelle) |
 | `scripts/outline.gd` | Umrisse der Giant-Teile als Trefferflächen |
 | `scripts/monarc.gd` | Aussehen und Posen der Spielfigur und ihrer Waffen |
@@ -79,4 +81,4 @@ Der Test-Bot ist unverwundbar: Er prüft, dass die Waffen die Jagd beenden könn
 
 ## Noch nicht drin
 
-Ton, echte ARC-Modelle aus SOFI, Elemente, mehr Bosse, mehr Rüstung, Koop.
+Ton, echte ARC-Modelle aus SOFI, weitere Elemente und Giants, Schaltkreis, Koop.

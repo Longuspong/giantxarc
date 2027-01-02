@@ -43,7 +43,7 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - **Farben:** Blau Schnitt, Gelb Bruch, Rot Kern · Türkis lädt auf · Orange offene Stelle · Rot am Boden Gefahr. Steht im Spiel unter „Kombos und Farben“.
 - **Rote Flächen** [FEST]: nur bei Flächenangriffen, die ersten 3 Male bei einem neuen Angriff oder per Einstellung.
   Sonst liest man die Haltung des Giants.
-- **Drei Waffenklassen** [FEST]:
+- **Vier Waffenklassen** [FEST]:
   - *Doppelklingen:* Kern, 20 % kritisch. Dash ist ein Schnitt-Angriff ohne Schutz; trifft er, ist ein zweiter frei.
     Überladen = 30 % schneller und +30 % kritisch für 8 s. Kein schwerer Angriff.
   - *Trennschwert:* leicht Schnitt, schwer Bruch, Wechsel verkettet sich. Rolle mit kurzem Schutz, danach Ausfallstoß oder
@@ -51,14 +51,18 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
     RUPTURE (Bruch, leicht = Sprungdrehungen, schwer = Wellen durch mehrere Teile), ENERGY (Kern, Stiche und Hiebe).
   - *Stanzhammer:* 70 % Bruch, 20 % Kern, langsam, meister Schaden je Schlag. Aufladen kostet Ausdauer; ist sie leer, schlägt er zu.
     Jeder schwere Schlag unterbricht. Impuls alle 18 s.
-  - Jeder Schlag macht mindestens 10 % Schnitt und Bruch; angezeigt wird nur die höchste Zahl [FEST].
+  - *Klingenaxt:* Schnitt, lange Reichweite, langsam. Schwer halten = Block, loslassen = Rundumschlag, genau beim Treffer = Konter.
+    Vergeltung: 2 s drehend vorwärts.
+  - Jeder Schlag macht ein wenig Schnitt und Bruch (Hammer und Klingen 20 % Schnitt). Steht ein Teil allein im Weg, trifft es jede Waffe; angezeigt wird nur die höchste Zahl [FEST].
+- **Elemente** [FEST]: fest je Waffe, wandeln 20 % des Schadens um. *Titan* hat 10 % mehr Wucht. *Feuer* füllt ein Konto, dann brennt der Giant.
+- **Perfektes Ausweichen:** Der Angriff hätte getroffen. Wird angezeigt und füllt mit dem Kabelbrand-Set die Waffenleiste.
 - **Waffe ziehen und wegstecken** [FEST]: Rennen geht nur mit weggesteckter Waffe.
 - **Kritisch** = doppelter Schaden [FEST]. Nur Doppelklingen haben von Haus aus eine Chance; Module können sie geben.
 - **Zielen:** Schläge gehen in Stickrichtung, ein passendes Teil knapp daneben zieht sie zu sich (je Waffe 25–55°, aufgeladener Hammer 0°). Ohne Stick suchen sie es selbst. Abschaltbar.
 - **Jeder Giant hat eine Eigenart** [FEST]:
   - *Rammbock:* träge und zäh. Beißt (im Overclock dreimal), schwenkt Schwanz und Strahl, stürmt, stampft, feuert Mörser. Overclock unter 40 % Leben, 15 s lang, dann Überhitzung und 25 s Pause.
     Einzelne Mörsereinschläge bleiben als Pylonen stehen, an denen er sich im Sturm selbst betäubt; sonst gibt es keine Pylonen.
-  - *Drahtmarder:* umkreist, springt weg, wird mit jedem abgetrennten Teil langsamer. Der Schweif geht in zwei Stufen ab.
+  - *Drahtmarder (Feuer, Kabelbrand):* Laser und Schweif setzen in Brand, der Zickzack lässt Flammen liegen; Ausweichen löscht. Umkreist, springt weg, wird mit jedem abgetrennten Teil langsamer. Der Schweif geht in zwei Stufen ab.
 - **Spielfigur:** Monarc in Weiß und Blau mit Visierband, geschwungenen Helmplatten, Antennen und Söldnerschal;
   klar lesbare Silhouette auch in Spielgröße.
 
@@ -76,6 +80,8 @@ Ziel: den Strippenzieher besiegen, der die ARCs gegeneinander aufhetzt, und den 
 - **Aufträge** dauern 10–15 Minuten, wenn man den Weg kennt; länger farmen oder ohne Auftrag erkunden geht [FEST].
 
 ## Ressourcen
+- **Drei Zutaten** [FEST]: Giant-Teile (gezielt abschlagen), Material der Region (Schrott, Legierung, Kristall aus Fundstellen), Systemkerne (jeder Sieg gibt sicher einen).
+- **Stufen** roh, gehärtet, veredelt. **Rüstung** in vier Plätzen, Set-Boni bei 2 und 4 Teilen [FEST].
 - Zerlegen gibt alles zurück und kostet etwas Credits [FEST].
 - Keine Trap-Kombinationen; manche Kombinationen sind gerade besonders gut [FEST].
 
