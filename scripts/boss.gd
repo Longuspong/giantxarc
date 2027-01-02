@@ -54,6 +54,8 @@ var zones: Array = []      # Mörser-/Strahlziele
 var charge_left := 0.0
 var charge_hit := false
 var flash := 0.0
+var shove := Vector3.ZERO          # Rückstoß des Körpers nach einem Treffer, nur fürs Auge
+var shown := Vector3.ZERO          # davon steckt gerade im Körper
 var rng := RandomNumberGenerator.new()
 
 var body: Node3D
@@ -381,6 +383,8 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	_note(type, dealt.by, boost)
 	hp -= total
 	flash = 0.1
+	# Der Körper gibt kurz nach, je wuchtiger der Schlag.
+	shove = dir.rotated(Vector3.UP, -rotation.y) * clampf(push / 260.0, 0.03, 0.22)
 	# Jeder Schlag macht ein wenig von allem; gezeigt wird nur die Art mit dem meisten Schaden.
 	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open or hit.crit else "%d") % maxf(1.0, dealt.by.values().max() * boost), color, 2 if hit.crit else (1 if open else 0))
 	if dealt.load > 0.0:
@@ -991,6 +995,7 @@ func _execute() -> void:
 	match move.shape:
 		"circle":
 			game.ring(position, move.reach * size, Kit.ENEMY)
+			game.dust(position, 0.55 * size, 12)
 			game.shake(0.5)
 			if to.length() < move.reach * size + Player.RADIUS:
 				_hurt(position)

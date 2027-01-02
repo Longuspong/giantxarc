@@ -62,6 +62,8 @@ class Limb:
 
 var weapon := "blades"
 var mats := {}
+var flow := 0.0                    # Lauftempo 0..1, weich
+var turn := 0.0                    # wie weit der Blick noch nachdreht
 var hips: Node3D
 var torso: Node3D
 var head: Node3D
@@ -463,9 +465,12 @@ func _grip(i: int, up: float, w: float, side := 0.0) -> void:
 func animate(p: Player, delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var breath := sin(now * 2.2)
-	var run: bool = p.moving and p.state in ["idle", "charge", "block", "repair"]
-	var pace: float = {"idle": 1.0, "charge": 0.45, "block": 0.45, "repair": 0.45}.get(p.state, 1.0)
-	step = fmod(step + delta * p._speed() * 1.85 * pace, TAU) if run else 0.0
+	# Die Beine laufen mit dem echten Tempo, auch beim Anlaufen und Ausrollen.
+	var ground: float = p.velo.length()
+	flow = lerpf(flow, clampf(ground / 7.2, 0.0, 1.3), 1.0 - exp(-22.0 * delta))
+	var pace := flow
+	var run: bool = flow > 0.08 and p.state in ["idle", "gear", "charge", "block", "repair"]
+	step = fmod(step + delta * ground * 1.85, TAU)
 	var swing := sin(step)
 	var w := 1.0 - exp(-16.0 * delta)
 	var fast := 1.0 - exp(-55.0 * delta)
@@ -474,12 +479,12 @@ func animate(p: Player, delta: float) -> void:
 	var bob := breath * 0.012
 	var stride := [0.0, 0.0]
 	var bend := [0.12, 0.12]
-	rotation = Vector3.ZERO
+	rotation = Vector3(0, 0, -turn * 0.38 * flow)  # legt sich in die Kurve
 	position = Vector3.ZERO
 
 	if run:
-		lean = 0.28 * pace
-		bob = absf(cos(step)) * 0.07 - 0.03
+		lean = 0.3 * pace
+		bob = (absf(cos(step)) * 0.10 - 0.045) * minf(1.0, pace)
 		stride = [swing * 0.85 * pace, -swing * 0.85 * pace]
 		bend = [0.25 + maxf(0.0, cos(step)) * 1.0 * pace, 0.25 + maxf(0.0, -cos(step)) * 1.0 * pace]
 
@@ -596,7 +601,7 @@ func animate(p: Player, delta: float) -> void:
 	for i in 2:
 		_to(leg[i], Vector3(stride[i] - lean * 0.1, 0, 0.06 if i == 1 else -0.06), fast if p.state == "attack" else 1.0 - exp(-30.0 * delta))
 		_to(knee[i], Vector3(bend[i], 0, 0), 1.0 - exp(-30.0 * delta))
-	_to(torso, Vector3(lean, twist if p.state == "attack" else (swing * 0.12 if run else 0.0), 0), fast if p.state == "attack" else w)
+	_to(torso, Vector3(lean, twist if p.state == "attack" else (swing * 0.2 * minf(1.0, pace) if run else 0.0), 0), fast if p.state == "attack" else w)
 	# Der Kopf schaut immer nach vorn.
 	_to(head, Vector3(-torso.rotation.x * 0.8, -torso.rotation.y * 0.8, 0), w)
 	_wave_scarf(p, now, w)

@@ -10,10 +10,21 @@ static func build(b: Boss) -> void:
 
 ## Bewegung je Bild, nach dem Verhalten.
 static func animate(b: Boss, delta: float) -> void:
+	b.body.position -= b.shown  # nur was wirklich drauf ist, sonst wandert der Körper
 	match b.def.model:
 		"rammbock": _move_rammbock(b, delta)
 		"marder": _move_marder(b, delta)
 		"pruefstand": _move_pruefstand(b, delta)
+	b.shove = b.shove.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * delta))
+	b.shown = b.shove
+	b.body.position += b.shown
+	# Jeder Schritt wirbelt Staub auf.
+	if b.rig.has("run") and b.pace > 0.1 and b.lift < 0.1:
+		var foot := int(b.rig.run / PI)
+		if foot != b.rig.get("foot", 0):
+			b.rig["foot"] = foot
+			var side := 1.0 if foot % 2 else -1.0
+			b.game.dust(b._to_world(Vector3(b.radius * 0.55 * side, 0, -b.radius * 0.4)), 0.2 + 0.1 * b.radius, 2 if b.pace > 8.0 else 1)
 
 ## Fortschritt des Ausholens 0..1, und wie frisch der Schlag danach ist (1 = gerade eben, 0 = vorbei).
 static func _wind(b: Boss) -> float:
@@ -107,7 +118,7 @@ static func _rammbock(b: Boss) -> void:
 		l.cyl(0.09, 0.02, 0.26, Kit.CHROME, Vector3(x, 0.14, 0.92), Vector3.ZERO, 5)
 	l.commit(jaw, mats)
 	# Räumschild: gewölbte Schaufel mit Rippen, Warnstreifen und gedrehten Hörnern.
-	var shield := _joint(head, Vector3.ZERO)
+	var shield := _joint(head, Vector3(0, 0, -0.1))
 	l = Monarc.Limb.new()
 	l.prism([Vector2(1.12, -1.02), Vector2(1.5, -0.98), Vector2(1.36, -0.6), Vector2(1.34, -0.2), Vector2(1.46, 0.2), Vector2(1.3, 0.3), Vector2(1.08, 0.12), Vector2(1.04, -0.5)], 2.3, trim)
 	for x in [-0.78, 0.0, 0.78]:
@@ -115,7 +126,7 @@ static func _rammbock(b: Boss) -> void:
 	l.box(Vector3(2.36, 0.12, 0.2), Kit.CHROME, Vector3(0, -1.0, 1.44))
 	for s in [-1.0, 1.0]:
 		l.cyl(0.26, 0.24, 0.3, dark, Vector3(s * 1.0, 0.2, 1.05), Vector3(0, 0, PI / 2), 9)
-		l.prism([Vector2(0.8, 0.28), Vector2(0.92, 0.62), Vector2(1.3, 0.86), Vector2(1.75, 0.84), Vector2(2.1, 0.55), Vector2(2.26, 0.1), Vector2(1.9, 0.42), Vector2(1.55, 0.5), Vector2(1.3, 0.36), Vector2(1.25, 0.1), Vector2(1.0, 0.04)], 0.34, Kit.CHROME, Vector3(s * 1.02, 0, 0), Vector3(0, s * 0.16, 0))
+		l.prism([Vector2(0.72, 0.22), Vector2(0.74, 0.62), Vector2(1.0, 0.95), Vector2(1.4, 1.02), Vector2(1.72, 0.8), Vector2(1.86, 0.4), Vector2(1.58, 0.62), Vector2(1.34, 0.62), Vector2(1.18, 0.42), Vector2(1.2, 0.12), Vector2(0.95, 0.02)], 0.34, Kit.CHROME, Vector3(s * 1.02, 0, 0), Vector3(0, s * 0.16, 0))
 	l.commit(shield, mats)
 	b.parts.head.nodes = [shield]
 	# Strahlkugel vor dem Maul, wächst beim Aufladen.

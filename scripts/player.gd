@@ -105,6 +105,19 @@ func _ready() -> void:
 	charge_ring.position.y = 0.06
 	charge_ring.visible = false
 
+## Anlaufen und Ausrollen statt Schalter: so lange bis zum vollen Tempo und bis zum Stillstand.
+const START := 0.07
+const STOP := 0.10
+
+var velo := Vector3.ZERO           # Tempo am Boden; rollt auch in einen Schlag hinein aus
+var gaze := INF                    # Blickwinkel des Körpers, zieht weich nach. Für Treffer zählt facing.
+var foot := 0                      # welcher Schritt zuletzt aufkam
+
+func _run_on(goal: Vector3, delta: float) -> void:
+	var top := maxf(maxf(goal.length(), velo.length()), 1.0)
+	velo = velo.move_toward(goal, top * delta / (STOP if goal == Vector3.ZERO else START))
+	position += velo * delta
+
 func _physics_process(delta: float) -> void:
 	if state == "dead" or game.over:
 		return
@@ -126,7 +139,7 @@ func _physics_process(delta: float) -> void:
 		"idle":
 			if moving:
 				facing = move.normalized()
-				position += move * _speed() * delta
+			_run_on(move * _speed(), delta)
 			if Input.is_action_just_pressed("repair") and repairs > 0 and hp < max_hp:
 				state = "repair"
 				timer = 1.1
@@ -136,17 +149,18 @@ func _physics_process(delta: float) -> void:
 				toggle_gear()
 		"gear":
 			timer -= delta
-			position += move * _speed() * 0.6 * delta
+			_run_on(move * _speed() * 0.6, delta)
 			if timer <= 0.0:
 				state = "idle"
 		"attack":
+			_run_on(Vector3.ZERO, delta)
 			_run_attack(delta)
 		"charge":
 			charge += delta
 			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * stats.hold_cost * delta)
 			if moving or game.by_mouse():  # ohne Stick bleibt der Blick, wo er ist
 				_aim(Weapons.HAMMER_CHARGE[3])
-			position += move * 2.0 * delta
+			_run_on(move * 2.0, delta)
 			# Ist die Ausdauer leer, schlägt er von selbst zu.
 			if not Input.is_action_pressed("heavy") or stamina <= 0.0:
 				if stamina <= 0.0:
@@ -155,7 +169,7 @@ func _physics_process(delta: float) -> void:
 		"block":
 			if moving or game.by_mouse():
 				_aim(Weapons.RELEASE.merged({"aim": 0.0}))
-			position += move * Weapons.AXE.walk * delta
+			_run_on(move * Weapons.AXE.walk, delta)
 			if not Input.is_action_pressed("heavy"):
 				parry = Weapons.AXE.parry
 				_start_attack(Weapons.RELEASE, "heavy")
@@ -179,9 +193,10 @@ func _physics_process(delta: float) -> void:
 			if timer <= 0.0:
 				state = "idle"
 				follow = 0.35
+				velo = dodge_dir * _speed() * (1.0 if moving else 0.5)  # aus dem Ausweichen weiterlaufen
 		"repair":
 			timer -= delta
-			position += move * 2.2 * delta
+			_run_on(move * 2.2, delta)
 			if timer <= 0.0:
 				repairs -= 1
 				hp = min(max_hp, hp + stats.kit_heal)
@@ -191,6 +206,7 @@ func _physics_process(delta: float) -> void:
 		"hurt":
 			timer -= delta
 			position += knock * delta
+			velo = Vector3.ZERO
 			knock = knock.move_toward(Vector3.ZERO, 30.0 * delta)
 			if timer <= 0.0:
 				state = "idle"
@@ -317,6 +333,7 @@ func _start_dodge(move: Vector3) -> void:
 	invuln = maxf(invuln, dodge.safe)
 	queued = ""
 	charge_ring.visible = false
+	game.dust(position, 0.36, 4, -dodge_dir * 1.3)
 	game.count("freier_dash" if second else "ausgewichen")
 
 ## Gerade erst von dodge_from weg? Dann prüft der Giant, ob es dort getroffen hätte.
@@ -345,7 +362,7 @@ func _cut_through() -> void:
 		if t.take_hit(dodge_from, dodge_dir, hit):
 			dash_hit.append(t)
 			_landed()
-			game.swing(position, facing, 2.3, 360, Damage.COLORS.slash)
+			game.swing(position, facing, 2.3, 360, Damage.COLORS.slash, -1.0)
 			game.hitstop(0.04)
 			if not dodge.has("damage"):
 				dash_free = Weapons.DASH_WINDOW + timer
@@ -378,6 +395,10 @@ func _run_attack(delta: float) -> void:
 	elif attack_done and queued != "" and (queued == "attack" or Weapons.DEFS[weapon].chain) and timer >= hit_at + attack.recover * 0.5:
 		combo_window = 0.5
 		_start_action()
+	elif attack_done and moving and queued == "" and timer >= hit_at + attack.recover * (0.85 if last_kind == "heavy" else 0.6):
+		# Wer weiterlaufen will, muss das Auspendeln nicht abwarten.
+		state = "idle"
+		combo_window = 0.5
 
 ## Springt ein Giant in einen schweren Hieb hinein, zählt der schon in der zweiten Hälfte des Ausholens und kurz danach.
 func _catch_jump() -> void:
@@ -498,11 +519,19 @@ func _boost() -> Dictionary:
 func _resolve_attack() -> void:
 	_strike(attack, last_kind == "heavy")
 
+## Wie die Sichel zur Pose läuft: [Drehsinn, Neigung]; steil von oben = mit Staub am Boden.
+const ARCS := {"saber_r": [1.0, 0.15], "saber_l": [-1.0, 0.15], "cut_r": [-1.0, 0.25], "cut_l": [1.0, 0.25], "iai": [-1.0, 0.1],
+	"kesa": [1.0, -0.6], "gyaku": [-1.0, -0.6], "hammer": [-1.0, 1.1], "chop": [-1.0, 0.9], "over": [-1.0, 1.1], "leap": [-1.0, 1.1],
+	"rise": [1.0, 1.1], "upper": [1.0, 1.1], "reap_r": [1.0, 0.1], "reap_l": [-1.0, 0.1], "whirl_r": [1.0, 0.1], "whirl_l": [-1.0, 0.1], "spin": [-1.0, 0.1]}
+
 func _strike(a: Dictionary, heavy: bool) -> void:
 	var hit := _make_hit(a)
 	if a.get("counter", false):
 		hit["load_more"] = Items.WEAPONS[item].get("load", 0.0)
-	game.swing(position, facing, a.range, a.arc, Kit.FIRE if hit.share > 0.5 and hit.element == "fire" else Damage.COLORS[Damage.main_type(hit.mix)])
+	var path: Array = ARCS.get(a.get("pose", "spin"), [1.0, 0.1])
+	if path[1] > 0.8 and path[0] < 0.0:  # von oben auf den Boden
+		game.dust(position + facing * a.range * 0.75, 0.42, 6)
+	game.swing(position, facing, a.range, a.arc, Kit.FIRE if hit.share > 0.5 and hit.element == "fire" else Damage.COLORS[Damage.main_type(hit.mix)], path[0], path[1])
 	if a.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
@@ -709,9 +738,22 @@ func _show_charge() -> void:
 		game.ring(position, 1.4 + 0.5 * level, CHARGE_COLORS[level])
 		game.vibrate(20 + 15 * level)
 
+## Staub unter den Füßen, bei jedem Schritt etwas.
+func _kick_dust() -> void:
+	var now := int(body.step / PI)
+	if now != foot and velo.length() > 5.0 and state == "idle":
+		game.dust(position - velo.normalized() * 0.3, 0.36 if sprinting else 0.27, 1, -velo * 0.05)
+	foot = now
+
 func _animate(delta: float) -> void:
 	_show_charge()
-	rotation.y = Kit.yaw(facing)
+	var goal := Kit.yaw(facing)
+	if gaze == INF:
+		gaze = goal
+	gaze = lerp_angle(gaze, goal, 1.0 - exp(-delta * (45.0 if state in ["attack", "dodge", "block"] else 17.0)))
+	rotation.y = gaze
+	body.turn = clampf(wrapf(goal - gaze, -PI, PI), -1.0, 1.0)
+	_kick_dust()
 	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0 or state in ["attack", "block", "revenge"]
 	body.animate(self, delta)
 	if state == "dodge" and weapon != "sword":

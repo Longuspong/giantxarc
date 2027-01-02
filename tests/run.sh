@@ -12,6 +12,11 @@ done
 pids+=($!)
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+# Ein Skriptfehler bricht einen Teil still ab, das zählt nicht als bestanden.
+if grep -lq "SCRIPT ERROR" "$tmp"/*.log; then
+	echo "FEHLER: Skriptfehler in $(grep -l "SCRIPT ERROR" "$tmp"/*.log | xargs -n1 basename | tr '\n' ' ')"
+	status=1
+fi
 grep -hE "ok$|FEHLER|Warnung|bestanden|hängt|SCRIPT ERROR|   at: .*gd|aufbau" "$tmp"/*.log
 rm -r "$tmp"
 exit $status

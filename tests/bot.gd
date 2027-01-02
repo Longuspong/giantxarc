@@ -1071,6 +1071,14 @@ func _part_pruefstand(w: World) -> void:
 	p.drawn = true
 	await _frames(5)
 	await _shot("pruefstand")
+	# Der Körper gibt bei Treffern nach, kommt aber immer an seinen Platz zurück.
+	var dummy := b
+	var home: Vector3 = dummy.body.position
+	for i in 40:
+		dummy.take_hit(dummy.position + Vector3(0, 0, 3), Vector3(0, 0, -1), _hit(20.0, Weapons.BREAK))
+		await _frames(3)
+	await _frames(60)
+	_check("Übungsgegner wandert durch Treffer nicht weg", dummy.body.position.distance_to(home) < 0.05)
 	var starts := []
 	var t := 0
 	var was := false

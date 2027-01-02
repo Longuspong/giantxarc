@@ -3,6 +3,7 @@ extends Node3D
 ## Räume, Gänge, Nest und Gegner liegen in world.gd.
 
 const CAM_YAW := PI / 4.0
+const SLASH := preload("res://shaders/slash.gdshader")
 const SAVE_PATH := "user://save2.json"
 
 var player: Player
@@ -869,29 +870,59 @@ func _fade(node: MeshInstance3D, time: float) -> void:
 	t.tween_callback(node.queue_free)
 
 ## Hieb als Sichel: außen genau die Reichweite, an den Enden spitz.
-func swing(pos: Vector3, dir: Vector3, reach: float, arc: float, color: Color) -> void:
-	var holder := Node3D.new()
-	world.add_child(holder)
-	holder.position = pos + Vector3(0, 0.95, 0)
-	holder.rotation.y = Kit.yaw(dir)
-	for layer in [[0.42, 1.0, Color(color, 0.7)], [0.16, 0.97, Color(1, 1, 1, 0.85)]]:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var steps := 24
-		var a := deg_to_rad(arc)
-		var edge := func(i: int, outer: bool) -> Vector3:
-			var k := float(i) / steps
-			var thick: float = layer[0] * (1.0 if arc >= 360.0 else pow(sin(PI * k), 0.7))
-			var rad: float = reach * (layer[1] if outer else layer[1] - thick)
-			return Vector3(sin(a * (k - 0.5)), 0, cos(a * (k - 0.5))) * rad
-		for i in steps:
-			for v in [edge.call(i, false), edge.call(i, true), edge.call(i + 1, true), edge.call(i, false), edge.call(i + 1, true), edge.call(i + 1, false)]:
-				st.add_vertex(v)
-		var m := Kit.mesh(holder, st.commit(), layer[2], Vector3(0, 0.02 if layer[0] < 0.3 else 0.0, 0), 0.0)
-		m.create_tween().tween_property(m.material_override, "albedo_color:a", 0.0, 0.2)
-	var t := holder.create_tween()
-	t.tween_interval(0.21)
-	t.tween_callback(holder.queue_free)
+## Hieb als Sichel, die in Schwungrichtung durchzieht. way = Drehsinn, tilt = wie steil (0 = waagerecht, 1.2 = von oben).
+func swing(pos: Vector3, dir: Vector3, reach: float, arc: float, color: Color, way := 1.0, tilt := 0.0) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 28
+	var a := deg_to_rad(arc)
+	var lift := 0.45 if tilt > 0.8 else 0.0  # steile Hiebe enden am Boden statt darunter
+	for i in steps:
+		for c in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
+			var k: float = float(i + c[0]) / steps
+			var thick: float = 0.46 * (1.0 if arc >= 360.0 else pow(sin(PI * clampf(k, 0.001, 0.999)), 0.6))
+			var at := a * (k - 0.5) * way + lift
+			st.set_uv(Vector2(k, c[1]))
+			st.add_vertex(Vector3(sin(at), 0, cos(at)) * reach * (1.0 if c[1] == 1 else 1.0 - thick))
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader = SLASH
+	mat.set_shader_parameter("tone", Color(color, 1.0))
+	m.material_override = mat
+	world.add_child(m)
+	m.position = pos + Vector3(0, 0.95, 0)
+	m.basis = Basis(Vector3.UP, Kit.yaw(dir)) * Basis(Vector3.BACK, tilt)
+	var t := m.create_tween()
+	t.tween_method(func(v: float): mat.set_shader_parameter("front", v), 0.4, 2.0, 0.26)
+	t.tween_callback(m.queue_free)
+
+var _puff: ArrayMesh
+
+## Staubwölkchen: quellen auf, steigen etwas und schrumpfen weg. away = Richtung, in die sie ziehen.
+func dust(pos: Vector3, size: float, count := 1, away := Vector3.ZERO) -> void:
+	if _puff == null:
+		var b := Kit.Batch.new()
+		b.ball(Vector3.ONE, Color.WHITE, Vector3.ZERO)
+		_puff = ArrayMesh.new()
+		b.into(_puff)
+	var mat := Kit.mat(room.ground.lightened(0.22), 0.0, true)
+	for i in count:
+		var n := MeshInstance3D.new()
+		n.mesh = _puff
+		n.material_override = mat
+		world.add_child(n)
+		var side := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+		var big := size * randf_range(0.7, 1.15)
+		n.position = pos + side * size * (0.3 if count == 1 else 0.9) + Vector3(0, big * 0.3, 0)
+		n.rotation.y = randf() * TAU
+		n.scale = Vector3.ONE * big * 0.4
+		var t := n.create_tween()
+		t.tween_property(n, "position", n.position + away * randf_range(0.5, 1.0) + side * size * 0.8 + Vector3(0, big * 0.9, 0), 0.48).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		t.tween_callback(n.queue_free)
+		var g := n.create_tween()
+		g.tween_property(n, "scale", Vector3(1.0, 0.75, 1.0) * big, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		g.tween_property(n, "scale", Vector3.ONE * 0.01, 0.34).set_ease(Tween.EASE_IN)
 
 func ring(pos: Vector3, radius: float, color: Color) -> void:
 	var s := Kit.sector(world, radius * 0.82, radius, 360, Color(color, 0.85))
@@ -900,11 +931,16 @@ func ring(pos: Vector3, radius: float, color: Color) -> void:
 	s.create_tween().tween_property(s, "scale", Vector3.ONE, 0.15)
 	_fade(s, 0.35)
 
+## Funken: längliche Splitter, die in Flugrichtung zeigen und im Fallen verglühen.
 func burst(pos: Vector3, color: Color, count: int) -> void:
 	for i in count:
-		var b := Kit.box(world, Vector3.ONE * randf_range(0.12, 0.35), color, pos, 0.02, true)
-		var v := Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
-		var t := b.create_tween().set_parallel()
-		t.tween_property(b, "position", pos + v - Vector3(0, pos.y - 0.2, 0), 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		t.tween_property(b, "rotation", v, 0.6)
-		t.chain().tween_callback(b.queue_free)
+		var v := Vector3(randf_range(-1, 1), randf_range(0.1, 0.9), randf_range(-1, 1)).normalized() * randf_range(1.6, 4.2)
+		var w := randf_range(0.05, 0.12)
+		var b := Kit.box(world, Vector3(w, w, randf_range(0.3, 0.75)), color.lerp(Color.WHITE, randf_range(0.0, 0.5)), pos, 0.0, true)
+		b.basis = Basis.looking_at(v, Vector3.UP if absf(v.normalized().y) < 0.95 else Vector3.RIGHT)
+		var t := b.create_tween()
+		t.tween_method(func(k: float):
+			var out := 1.0 - (1.0 - k) * (1.0 - k)
+			b.position = Vector3(pos.x + v.x * 0.8 * out, maxf(0.05, pos.y + v.y * k - (pos.y + v.y) * k * k), pos.z + v.z * 0.8 * out)
+			b.scale = Vector3.ONE * (1.0 - 0.8 * k * k), 0.0, 1.0, 0.45)
+		t.tween_callback(b.queue_free)
