@@ -5,34 +5,47 @@ class_name Weapons
 ## cancel = per Ausweichen abbrechbar, interrupts = unterbricht aufgeladene Giant-Angriffe.
 ## aim = so viele Grad neben dem Stick zieht ein passendes Teil den Schlag noch zu sich.
 
-## Jeder Schlag macht wenigstens ein bisschen Schnitt und Bruch.
+## Jeder Schlag macht ein bisschen Schnitt und Bruch, damit jede Waffe jedes Teil abbekommt.
 const SLASH := {"slash": 0.85, "break": 0.15}
 const BREAK := {"break": 0.85, "slash": 0.15}
-const CORE := {"core": 0.8, "slash": 0.1, "break": 0.1}
-const SMASH := {"break": 0.7, "core": 0.2, "slash": 0.1}
+const CORE := {"core": 0.7, "slash": 0.2, "break": 0.1}
+const SMASH := {"break": 0.6, "core": 0.2, "slash": 0.2}
 
 ## move = Tempo mit gezogener Waffe, run = mit weggesteckter. crit = Grundchance, gain = Leiste je Treffer,
 ## skill = Beschriftung der Fähigkeit, chain = leichte und schwere Angriffe teilen sich eine Kombo.
 const DEFS := {
 	"blades": {
-		"name": "Doppelklingen", "short": "Klingen", "element": "titan",
+		"name": "Doppelklingen", "short": "Klingen",
 		"desc": "Kernschaden, immer in Bewegung. Ausweichen ist ein Schnitt-Dash: Er trennt Teile ab, schützt aber nicht. Trifft er, ist ein zweiter frei.\nFähigkeit: Überladen (schneller, mehr Krits).",
 		"meter_name": "ÜBERLADUNG", "meter_max": 100.0, "gain": 3.0, "skill": "ÜBERLADEN",
 		"move": 6.4, "run": 7.2, "crit": 0.2, "chain": false, "heavy": false, "aim": 55.0,
 	},
 	"sword": {
-		"name": "Trennschwert", "short": "Schwert", "element": "titan",
+		"name": "Trennschwert", "short": "Schwert",
 		"desc": "Leicht trennt ab, schwer bricht und unterbricht aufgeladene Angriffe. Nach der Rolle: Ausfallstoß oder Rollhieb.\nFähigkeit: drei Haltungen, wenn die Wut voll ist.",
 		"meter_name": "WUT", "meter_max": 100.0, "gain": 2.5, "skill": "HALTUNG",
 		"move": 6.0, "run": 6.6, "crit": 0.0, "chain": true, "heavy": true, "aim": 40.0,
 	},
 	"hammer": {
-		"name": "Stanzhammer", "short": "Hammer", "element": "titan",
+		"name": "Stanzhammer", "short": "Hammer",
 		"desc": "Bricht Panzer. Schwer: halten und loslassen, unterbricht aufgeladene Angriffe. Die 3er-Kombo lädt Patronen für volle Schläge.\nFähigkeit: Impuls, unterbricht alles Aufgeladene im Umkreis.",
 		"meter_name": "DRUCKPATRONEN", "meter_max": 3.0, "gain": 1.0, "skill": "IMPULS",
 		"move": 5.8, "run": 5.8, "crit": 0.0, "chain": false, "heavy": true, "aim": 25.0,
 	},
+	"axe": {
+		"name": "Klingenaxt", "short": "Axt",
+		"desc": "Vier schwere Schnitte, gehalten sind der erste und letzte aufgeladen. SCHWER halten blockt. Lässt du genau beim Treffer los, konterst du.\nFähigkeit: Vergeltung, zwei Sekunden drehend vorwärts.",
+		"meter_name": "VERGELTUNG", "meter_max": 100.0, "gain": 2.0, "skill": "VERGELTUNG",
+		"move": 5.8, "run": 6.4, "crit": 0.0, "chain": false, "heavy": true, "aim": 35.0,
+	},
 }
+
+## Klingenaxt: blocken und kontern. Kosten und Leiste je abgefangenem Schadenspunkt, parry = so früh darf man loslassen.
+const AXE := {"block_cost": 0.9, "block_fill": 1.3, "parry": 0.24, "walk": 2.6}
+const COUNTER := {"windup": 0.07, "recover": 0.5, "damage": 210, "mix": CORE, "stagger": 130, "range": 3.9, "arc": 200, "lunge": 1.2, "pose": "reap_r", "interrupts": true}
+const RELEASE := {"windup": 0.34, "recover": 0.5, "damage": 84, "mix": SLASH, "stagger": 40, "range": 3.6, "arc": 360, "lunge": 0.5, "pose": "reap_r"}
+const REVENGE := {"time": 2.0, "every": 0.28, "speed": 4.6, "share": 0.6, "damage": 62, "mix": SLASH, "stagger": 14, "range": 3.3, "arc": 360}
+const HOLD := {"time": 0.5, "more": 0.6}  # gehaltener Schlag: so lange, so viel stärker
 
 const CRIT_FACTOR := 2.0
 const OVERDRIVE := {"time": 8.0, "speed": 1.3, "crit": 0.3}
@@ -45,6 +58,7 @@ const DODGE := {
 	"blades": {"label": "DASH", "length": 5.5, "time": 0.34, "safe": 0.0, "pose": "spin"},
 	"sword": {"label": "ROLLE", "length": 4.8, "time": 0.42, "safe": 0.3, "pose": "roll"},
 	"hammer": {"label": "DASH", "length": 4.8, "time": 0.32, "safe": 0.27, "pose": "dash"},
+	"axe": {"label": "SCHRITT", "length": 3.4, "time": 0.26, "safe": 0.22, "pose": "dash"},
 }
 ## Schnitt-Dash der Klingen: geht durch den Gegner hindurch. Der zweite ist frei, wenn der erste trifft.
 const DASH := [
@@ -71,9 +85,16 @@ const LIGHT := {
 		{"windup": 0.36, "recover": 0.4, "damage": 66, "mix": SMASH, "stagger": 27, "range": 2.8, "arc": 140, "lunge": 0.4, "pose": "hammer"},
 		{"windup": 0.54, "recover": 0.62, "damage": 106, "mix": SMASH, "stagger": 50, "range": 3.0, "arc": 120, "lunge": 0.8, "pose": "hammer", "loads": true},
 	],
+	# hold = lässt sich gehalten aufladen.
+	"axe": [
+		{"windup": 0.5, "recover": 0.46, "damage": 98, "mix": SLASH, "stagger": 38, "range": 3.5, "arc": 80, "lunge": 1.0, "pose": "over", "hold": true},
+		{"windup": 0.4, "recover": 0.4, "damage": 74, "mix": SLASH, "stagger": 24, "range": 3.4, "arc": 230, "lunge": 0.9, "pose": "reap_r"},
+		{"windup": 0.4, "recover": 0.42, "damage": 78, "mix": SLASH, "stagger": 26, "range": 3.4, "arc": 230, "lunge": 0.9, "pose": "reap_l"},
+		{"windup": 0.56, "recover": 0.62, "damage": 124, "mix": SLASH, "stagger": 48, "range": 3.6, "arc": 90, "lunge": 1.3, "pose": "upper", "hold": true},
+	],
 }
 
-## Der Hammer lädt stattdessen auf, siehe HAMMER_CHARGE. Die Klingen haben keinen.
+## Der Hammer lädt stattdessen auf, siehe HAMMER_CHARGE, die Axt blockt. Die Klingen haben keinen.
 const HEAVY := {
 	"sword": [
 		{"windup": 0.48, "recover": 0.46, "damage": 76, "mix": BREAK, "stagger": 32, "range": 3.1, "arc": 100, "lunge": 0.8, "pose": "chop", "interrupts": true},
@@ -173,5 +194,14 @@ const GUIDE := {
 		["", "Ab Stufe 2 zündet eine Patrone: +50 % Schaden.\nIst die Ausdauer leer, schlägt er von selbst zu.", ""],
 		["D", "Kurzer Sprung mit Schutz", ""],
 		["F", "Impuls: unterbricht alles Aufgeladene im Umkreis", ""],
+	],
+	"axe": [
+		["L L L L", "Überkopf, zwei Drehschläge, Aufwärtsschnitt", "slash"],
+		["L gehalten", "Dieselbe Kombo, der erste und der letzte Schlag voll aufgeladen", "slash"],
+		["S halten", "Block nach vorn. Jeder Treffer kostet Ausdauer und füllt die Leiste", ""],
+		["S loslassen", "Rundumschlag", "slash"],
+		["  genau beim Treffer", "Konter: kein Schaden für dich, viel Kernschaden, unterbricht", "core"],
+		["D", "Kurzer Seitschritt mit Schutz", ""],
+		["F", "Vergeltung: 2 s drehend vorwärts, du lenkst", "slash"],
 	],
 }

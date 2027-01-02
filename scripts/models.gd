@@ -219,7 +219,7 @@ static func _move_pruefstand(b: Boss, delta: float) -> void:
 # ---------------------------------------------------------------- Drahtmarder
 
 const GRAPHITE := Color("3a4056")
-const MAGENTA := Color("ff5fb8")
+const EMBER := Kit.FIRE             # glühende Kabel
 const COIL := Color("b56a3c")   # Kupferdraht
 
 static func _joint(parent: Node3D, pos: Vector3) -> Node3D:
@@ -243,10 +243,11 @@ static func _marder(b: Boss) -> void:
 		if k < 2:
 			for r in 2:
 				l.cyl(0.36, 0.36, 0.1, COIL, Vector3(0, 0, -0.52 - r * 0.13), Vector3(PI / 2, 0, 0), 9)
+			l.glow.cyl(0.33, 0.33, 0.06, EMBER, Vector3(0, 0, -0.585), 9, Vector3(PI / 2, 0, 0))
 		# Rückenkamm, wird nach hinten kleiner.
 		l.prism([Vector2(0.32, 0.3), Vector2(-0.1, 0.36), Vector2(-0.55, [0.95, 0.8, 0.62][k]), Vector2(-0.38, 0.3)], 0.09, Kit.CHROME)
 		for s in [-1.0, 1.0]:
-			l.light(Vector3(0.04, 0.06, 0.7), Vector3(s * w * 0.5, 0.03, 0), MAGENTA)
+			l.light(Vector3(0.04, 0.06, 0.7), Vector3(s * w * 0.5, 0.03, 0), EMBER)
 		l.commit(n, mats)
 		spine.append(n)
 	b.core = Kit.cyl(spine[1], 0.27, 0.16, Kit.ENEMY, Vector3(0, 0.4, 0.22), 6, 0.04, true)
@@ -266,7 +267,7 @@ static func _marder(b: Boss) -> void:
 	m.prism([Vector2(1.0, 0.18), Vector2(0.6, 0.38), Vector2(0.5, 0.3), Vector2(0.94, 0.02)], 0.16, Kit.F10)
 	for s in [-1.0, 1.0]:
 		m.prism([Vector2(0.35, 0.28), Vector2(0.12, 0.3), Vector2(-0.35, 0.78), Vector2(0.08, 0.5)], 0.08, Kit.CHROME, Vector3(s * 0.25, 0, 0))
-		m.light(Vector3(0.14, 0.05, 0.05), Vector3(s * 0.17, 0.2, 1.08), MAGENTA, Vector3(0.2, s * 0.35, 0))
+		m.light(Vector3(0.14, 0.05, 0.05), Vector3(s * 0.17, 0.2, 1.08), EMBER, Vector3(0.2, s * 0.35, 0))
 	m.commit(mask, mats)
 	b.parts.mask.nodes = [mask]
 
@@ -304,7 +305,7 @@ static func _marder(b: Boss) -> void:
 		# Flach liegend: Umriss von oben gesehen, Schneide nach außen.
 		var flat := Vector3(0, 0, -s * PI * 0.5 + s * 0.35)
 		l.prism([Vector2(-0.3, 0.1), Vector2(0.1, 0.16), Vector2(0.75, 0.52), Vector2(1.6, 0.42), Vector2(0.95, 0.86), Vector2(0.2, 0.82), Vector2(-0.35, 0.45)], 0.07, Kit.CHROME, Vector3.ZERO, flat)
-		l.light_prism([Vector2(1.6, 0.42), Vector2(0.95, 0.86), Vector2(0.2, 0.82), Vector2(-0.35, 0.45), Vector2(-0.4, 0.54), Vector2(0.18, 0.95), Vector2(1.0, 0.97)], 0.05, MAGENTA, Vector3.ZERO, flat)
+		l.light_prism([Vector2(1.6, 0.42), Vector2(0.95, 0.86), Vector2(0.2, 0.82), Vector2(-0.35, 0.45), Vector2(-0.4, 0.54), Vector2(0.18, 0.95), Vector2(1.0, 0.97)], 0.05, EMBER, Vector3.ZERO, flat)
 		l.commit(n, mats)
 		b.parts[side].nodes = [n]
 		scythes.append(n)
@@ -326,7 +327,7 @@ static func _marder(b: Boss) -> void:
 			b.parts.tip.nodes = [at]
 		if k == 6:
 			l.prism([Vector2(-0.2, -0.1), Vector2(-0.2, 0.12), Vector2(-0.7, 0.42), Vector2(-1.35, 0.1), Vector2(-0.7, -0.06)], 0.08, Kit.CHROME)
-			l.light(Vector3(0.1, 0.05, 0.5), Vector3(0, 0.16, -0.6), MAGENTA, Vector3(0.2, 0, 0))
+			l.light(Vector3(0.1, 0.05, 0.5), Vector3(0, 0.16, -0.6), EMBER, Vector3(0.2, 0, 0))
 		l.commit(at, mats)
 		chain.append(at)
 		at = _joint(at, Vector3(0, 0, -0.37))

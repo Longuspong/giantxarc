@@ -11,7 +11,9 @@ const AMBUSH_PAUSE := 5.0   # Hinterhalt höchstens so oft
 const HOLD_TO_HOLSTER := 0.75
 
 var game  # main.gd
-var weapon := "blades"
+var item := "blades"      # die Waffe aus der Schmiede, siehe Items.WEAPONS
+var weapon := "blades"    # ihre Klasse: Bewegungen und Rolle
+var look := {}            # angelegte Rüstung je Platz
 var stats := {}
 var max_hp := 100.0
 var hits := 0
@@ -28,13 +30,19 @@ var ambush := 0.0         # nächster Treffer nach dem Ausweichen sitzt (Kombina
 var ambush_wait := 0.0
 var module_cd := 0.0
 var repairs := 3
+var burning := 0.0        # brennt so lange, Ausweichen löscht
+var parry := 0.0          # Fenster für den Konter der Axt
+var revenge := 0.0        # Zeit bis zum nächsten Treffer der Vergeltung
+var since_dodge := 9.0
+var perfect := false      # dieses Ausweichen war schon perfekt
+var dodges := 0
 var facing := Vector3(0, 0, 1)
 var moving := false
 var drawn := false        # Waffe in der Hand
 var sprinting := false
 var winded := false       # Ausdauer beim Rennen leer: erst wieder Luft holen
 
-var state := "idle"       # idle, gear (ziehen/wegstecken), attack, charge, dodge, hurt, repair, dead
+var state := "idle"       # idle, gear (ziehen/wegstecken), attack, charge, block, revenge, dodge, hurt, repair, dead
 var timer := 0.0
 var invuln := 0.0
 var attack := {}
@@ -45,6 +53,7 @@ var combo := 0
 var chain := 0            # Schläge in Folge, für die Wut
 var combo_window := 0.0
 var charge := 0.0
+var power := 0.0          # gehaltener Schlag der Axt, 0..1
 var shown_level := 0
 var charge_label: Label3D
 var queued := ""
@@ -78,7 +87,7 @@ func _ready() -> void:
 	Kit.sector(self, 0.0, 0.62, 360, Color(Kit.INK, 0.25), 16).position.y = 0.03
 	body = Monarc.new()
 	add_child(body)
-	body.build(weapon)
+	body.build(weapon, Items.WEAPONS[item].element, look)
 	# Ladebalken über dem Kopf, auch im Boss sichtbar.
 	charge_label = Label3D.new()
 	charge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -99,11 +108,13 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if state == "dead" or game.over:
 		return
-	for t in ["invuln", "module_cd", "combo_window", "overdrive", "rush", "ambush", "ambush_wait", "stance_time", "stance_pick", "dodge_want", "dash_free", "follow"]:
+	for t in ["invuln", "module_cd", "combo_window", "overdrive", "rush", "ambush", "ambush_wait", "stance_time", "stance_pick", "dodge_want", "dash_free", "follow", "parry"]:
 		set(t, maxf(0.0, get(t) - delta))
 	if stance_time <= 0.0:
 		stance = {}
+	since_dodge += delta
 	_cool_down(delta)
+	_burn(delta)
 	var move := _move_input()
 	moving = move != Vector3.ZERO
 	_read_input(delta)
@@ -132,7 +143,7 @@ func _physics_process(delta: float) -> void:
 			_run_attack(delta)
 		"charge":
 			charge += delta
-			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * delta)
+			stamina = maxf(0.0, stamina - Weapons.HAMMER_CHARGE_COST * stats.hold_cost * delta)
 			if moving or game.by_mouse():  # ohne Stick bleibt der Blick, wo er ist
 				_aim(Weapons.HAMMER_CHARGE[3])
 			position += move * 2.0 * delta
@@ -141,6 +152,25 @@ func _physics_process(delta: float) -> void:
 				if stamina <= 0.0:
 					game.count("ausdauer_leer")
 				_release_charge()
+		"block":
+			if moving or game.by_mouse():
+				_aim(Weapons.RELEASE.merged({"aim": 0.0}))
+			position += move * Weapons.AXE.walk * delta
+			if not Input.is_action_pressed("heavy"):
+				parry = Weapons.AXE.parry
+				_start_attack(Weapons.RELEASE, "heavy")
+		"revenge":
+			timer -= delta
+			revenge -= delta
+			if moving:
+				facing = facing.slerp(move.normalized(), minf(1.0, 7.0 * delta)).normalized()
+			position += facing * Weapons.REVENGE.speed * delta
+			if revenge <= 0.0:
+				revenge += Weapons.REVENGE.every
+				_strike(Weapons.REVENGE, true)
+			if timer <= 0.0:
+				state = "idle"
+				GameLog.add("vergeltung", {})
 		"dodge":
 			timer -= delta
 			position += dodge_dir * dodge.length / dodge.time * delta
@@ -154,9 +184,9 @@ func _physics_process(delta: float) -> void:
 			position += move * 2.2 * delta
 			if timer <= 0.0:
 				repairs -= 1
-				hp = min(max_hp, hp + 45.0)
+				hp = min(max_hp, hp + stats.kit_heal)
 				game.count("kits")
-				game.popup(position, "+45", Color("2f8f5b"))
+				game.popup(position, "+%d" % stats.kit_heal, Color("2f8f5b"))
 				state = "idle"
 		"hurt":
 			timer -= delta
@@ -194,14 +224,14 @@ func _read_input(delta: float) -> void:
 func _speed() -> float:
 	var d: Dictionary = Weapons.DEFS[weapon]
 	var speed: float = (d.move if drawn else d.run) * stats.move
-	return speed * (Weapons.SPRINT if sprinting else 1.0) * (Weapons.OVERDRIVE.speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0)
+	return speed * (Weapons.SPRINT if sprinting else 1.0) * (_boost().speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0)
 
 func _recover_stamina(delta: float) -> void:
 	sprinting = not drawn and moving and state == "idle" and dodge_held > 0.0 and not winded
 	if sprinting and game.fighting():
 		stamina = maxf(0.0, stamina - SPRINT_COST * delta)
 		winded = stamina <= 0.0
-	elif not state in ["dodge", "charge"]:
+	elif not state in ["dodge", "charge", "block"]:
 		stamina = minf(MAX_STAMINA, stamina + STAMINA_REGEN * delta)
 		winded = winded and stamina < MAX_STAMINA * 0.3
 
@@ -210,6 +240,24 @@ func _cool_down(delta: float) -> void:
 	calm += delta
 	if weapon == "sword" and calm > Weapons.RAGE_CALM and stance_pick <= 0.0:
 		meter = maxf(0.0, meter - Weapons.RAGE_LOSS * delta)
+
+## Kabelbrand: kleiner Schaden alle halbe Sekunde, bis er ausgeht oder man ausweicht.
+func _burn(delta: float) -> void:
+	if burning <= 0.0:
+		return
+	var was := burning
+	burning = maxf(0.0, burning - delta)
+	if floorf(was * 2.0) != floorf(burning * 2.0):
+		game.burst(position + Vector3(0, 1.0, 0), Kit.FIRE, 2)
+		hp = maxf(1.0, hp - 2.0)  # bringt niemanden allein um
+		game.count("erlitten", 2.0)
+
+func ignite(time: float) -> void:
+	if time <= 0.0 or state == "dodge":
+		return
+	if burning <= 0.0:
+		game.popup(position, "BRENNT! Ausweichen löscht", Kit.FIRE)
+	burning = maxf(burning, time)
 
 func toggle_gear() -> void:
 	drawn = not drawn
@@ -242,7 +290,7 @@ func dodge_cost() -> float:
 func _can_dodge() -> bool:
 	if not drawn or stamina < dodge_cost():
 		return false
-	return state in ["idle", "charge", "repair"] or (state == "attack" and (attack_done or attack.get("cancel", false)))
+	return state in ["idle", "charge", "block", "repair"] or (state == "attack" and (attack_done or attack.get("cancel", false)))
 
 func _start_dodge(move: Vector3) -> void:
 	dodge = Weapons.DODGE[weapon]
@@ -255,6 +303,12 @@ func _start_dodge(move: Vector3) -> void:
 	dodge_want = 0.0
 	if stats.ambush > 0 and ambush_wait <= 0.0:
 		ambush = 1.5
+	since_dodge = 0.0
+	perfect = false
+	dodges += 1
+	if burning > 0.0:
+		burning = 0.0
+		game.popup(position, "GELÖSCHT", Kit.SHIELD)
 	dodge_dir = move.normalized() if move != Vector3.ZERO else facing
 	dodge_from = position
 	facing = dodge_dir
@@ -265,13 +319,28 @@ func _start_dodge(move: Vector3) -> void:
 	charge_ring.visible = false
 	game.count("freier_dash" if second else "ausgewichen")
 
+## Gerade erst von dodge_from weg? Dann prüft der Giant, ob es dort getroffen hätte.
+func just_left() -> bool:
+	return since_dodge < 0.32 and not perfect
+
+## Perfekt ausgewichen: Der Angriff hätte getroffen.
+func slipped() -> void:
+	if perfect:
+		return
+	perfect = true
+	game.count("perfekt")
+	game.popup(position, "PERFEKT", Kit.PHASE)
+	game.ring(position, 1.8, Kit.PHASE)
+	if stats.perfect > 0.0 and overdrive <= 0.0 and stance.is_empty():
+		_fill(Weapons.DEFS[weapon].meter_max * stats.perfect)
+
 ## Schnitt-Dash: trifft jeden Gegner auf dem Weg einmal, am liebsten an einem Teil zum Abtrennen.
 func _cut_through() -> void:
 	var cut: Dictionary = Weapons.DASH[1] if dodge.has("damage") else Weapons.DASH[0]
 	for t in game.critters.duplicate() + game.world.bosses:
 		if t in dash_hit or not t.in_reach(position, cut.range):
 			continue
-		var hit := _make_hit(cut)
+		var hit := _make_hit(cut).merged({"load": Items.WEAPONS[item].get("load", 1.0)})
 		hit["to"] = dodge_from + dodge_dir * (dodge.length + 0.5)
 		if t.take_hit(dodge_from, dodge_dir, hit):
 			dash_hit.append(t)
@@ -285,8 +354,17 @@ func _cut_through() -> void:
 
 func _run_attack(delta: float) -> void:
 	var rate: float = attack.rate
-	timer += delta * rate
 	var hit_at: float = attack.windup
+	# Axt: gehalten lädt der Schlag kurz vor dem Treffer auf.
+	if attack.get("hold", false) and power < 1.0 and timer >= hit_at * 0.55 and not attack_done and Input.is_action_pressed("attack"):
+		power = minf(1.0, power + delta / Weapons.HOLD.time)
+		if moving:
+			_aim(attack)
+		if power >= 1.0:
+			game.ring(position, 2.0, CHARGE_COLORS[2])
+			game.vibrate(30)
+		return
+	timer += delta * rate
 	if timer < hit_at + 0.05:
 		position += facing * (attack.lunge / (hit_at + 0.05)) * delta * rate
 	if not attack_done and timer >= hit_at:
@@ -319,10 +397,15 @@ func _start_action() -> void:
 		combo = 0
 		chain = 0
 	# Direkt aus dem Ausweichen gibt es eigene Schläge.
-	if follow > 0.0 and weapon != "hammer":
+	if follow > 0.0 and weapon in ["blades", "sword"]:
 		follow = 0.0
 		combo = 1
 		_start_attack(Weapons.LINKS["scissor" if weapon == "blades" else ("thrust" if kind == "attack" else "rollcut")], kind)
+		return
+	if kind == "heavy" and weapon == "axe":
+		state = "block"
+		combo = 0
+		_aim(Weapons.RELEASE)
 		return
 	if kind == "heavy" and weapon == "hammer":
 		state = "charge"
@@ -364,9 +447,10 @@ func _start_attack(a: Dictionary, kind: String) -> void:
 	last_kind = kind
 	chain += 1
 	attack = a.duplicate()
-	attack["rate"] = (Weapons.OVERDRIVE.speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0) * stats.speed * (stance.get("light_speed", 1.0) if kind == "attack" else 1.0)
+	attack["rate"] = (_boost().speed if overdrive > 0.0 else 1.0) * (1.2 if rush > 0.0 else 1.0) * stats.speed * (stance.get("light_speed", 1.0) if kind == "attack" else 1.0)
 	attack_done = false
 	attack_hit = false
+	power = 0.0
 	state = "attack"
 	timer = 0.0
 	if kind == "heavy":
@@ -397,18 +481,29 @@ func _mix(a: Dictionary) -> Dictionary:
 
 ## Was ein Schlag beim Gegner ankommen lässt: Waffe, Stufe, Haltung, Krit.
 func _make_hit(a: Dictionary) -> Dictionary:
-	var chance: float = stats.crit + (Weapons.OVERDRIVE.crit if overdrive > 0.0 else 0.0)
+	var boosted := overdrive > 0.0
+	var chance: float = stats.crit + (_boost().crit if boosted else 0.0)
 	var crit := ambush > 0.0 or randf() < chance
-	return {"damage": a.damage * stats.damage * (Weapons.CRIT_FACTOR if crit else 1.0), "mix": _mix(a), "crit": crit,
+	var element: String = Items.WEAPONS[item].element
+	var more := 1.0 + Weapons.HOLD.more * power
+	return {"damage": a.damage * more * stats.damage * (Weapons.CRIT_FACTOR if crit else 1.0), "mix": _mix(a), "crit": crit,
 		"part": {"break": stats["break"], "sever": stats.sever, "rip": 2.0 if stats.rip > 0 and hits % stats.rip == stats.rip - 1 else 1.0},
-		"stagger": a.stagger * stance.get("stagger", 1.0), "reach": a.range, "arc": a.get("arc", 360),
-		"element": Weapons.DEFS[weapon].element, "interrupts": a.get("interrupts", false)}
+		"stagger": a.stagger * more * stance.get("stagger", 1.0) * (Damage.TITAN_FORCE if element == "titan" else 1.0), "reach": a.range, "arc": a.get("arc", 360),
+		"element": element, "share": a.get("share", _boost().get("share", Damage.SHARE) if boosted else Damage.SHARE), "interrupts": a.get("interrupts", false)}
+
+## Überladen, bei manchen Waffen durch etwas Eigenes ersetzt.
+func _boost() -> Dictionary:
+	return Items.WEAPONS[item].get("boost", Weapons.OVERDRIVE)
 
 func _resolve_attack() -> void:
-	var hit := _make_hit(attack)
-	var heavy := last_kind == "heavy"
-	game.swing(position, facing, attack.range, attack.arc, Damage.COLORS[Damage.main_type(hit.mix)])
-	if attack.get("blast", false):
+	_strike(attack, last_kind == "heavy")
+
+func _strike(a: Dictionary, heavy: bool) -> void:
+	var hit := _make_hit(a)
+	if a.get("counter", false):
+		hit["load_more"] = Items.WEAPONS[item].get("load", 0.0)
+	game.swing(position, facing, a.range, a.arc, Kit.FIRE if hit.share > 0.5 and hit.element == "fire" else Damage.COLORS[Damage.main_type(hit.mix)])
+	if a.get("blast", false):
 		game.ring(position + facing * 2.0, 3.0, Kit.ENEMY)
 		game.shake(0.45)
 	if heavy and stance.has("wave"):
@@ -416,13 +511,16 @@ func _resolve_attack() -> void:
 	var landed := false
 	for t in game.critters.duplicate() + game.world.bosses:
 		landed = t.take_hit(position, facing, hit) or landed
+	for f in game.world.finds.duplicate():
+		if f.take_hit(position, facing, hit) and not landed:
+			game.hitstop(0.03)
 	if not landed:
 		return
 	attack_hit = true
 	_landed()
 	match weapon:
 		"hammer":
-			if attack.get("loads", false):
+			if a.get("loads", false):
 				_fill(Weapons.DEFS.hammer.gain)
 			game.hitstop(0.1)
 			game.vibrate(35)
@@ -431,6 +529,11 @@ func _resolve_attack() -> void:
 			game.hitstop(0.085 if heavy else 0.04)
 			game.shake(0.18 if heavy else 0.0)
 			if heavy:
+				game.vibrate(25)
+		"axe":
+			if state != "revenge":
+				game.hitstop(0.07 + 0.05 * power)
+				game.shake(0.14 + 0.14 * power)
 				game.vibrate(25)
 		_:
 			game.hitstop(0.03)
@@ -446,6 +549,9 @@ func _landed() -> void:
 		"blades":
 			if overdrive <= 0.0:
 				_fill(Weapons.DEFS.blades.gain)
+		"axe":
+			if state != "revenge":
+				_fill(Weapons.DEFS.axe.gain)
 		"sword":  # längere Kombos machen wütender
 			if stance.is_empty():
 				_fill(Weapons.DEFS.sword.gain + minf(chain, 4) * 0.5 + (1.0 if last_kind == "heavy" else 0.0))
@@ -470,6 +576,8 @@ func skill_ready() -> bool:
 func skill_level() -> float:
 	if overdrive > 0.0:
 		return overdrive / Weapons.OVERDRIVE.time
+	if state == "revenge":
+		return timer / Weapons.REVENGE.time
 	if stance_time > 0.0:
 		return stance_time / Weapons.STANCE_TIME
 	return meter / Weapons.DEFS[weapon].meter_max
@@ -482,13 +590,25 @@ func _use_skill() -> void:
 			meter = 0.0
 			overdrive = Weapons.OVERDRIVE.time
 			game.count("ueberladen")
-			game.popup(position, "ÜBERLADEN!", Kit.PHASE)
-			game.ring(position, 2.5, Kit.PHASE)
+			var tint := Kit.FIRE if Items.WEAPONS[item].element == "fire" else Kit.PHASE
+			game.popup(position, _boost().get("text", "ÜBERLADEN!"), tint)
+			game.ring(position, 2.5, tint)
 		"sword":
 			stance_pick = Weapons.STANCE_PICK
 			queued = ""
 		"hammer":
 			_fire_impulse()
+		"axe":
+			if not state in ["idle", "attack", "block"]:
+				return
+			meter = 0.0
+			state = "revenge"
+			timer = Weapons.REVENGE.time
+			revenge = 0.15
+			queued = ""
+			_aim(Weapons.RELEASE)
+			game.count("vergeltung")
+			game.popup(position, "VERGELTUNG!", Kit.PHASE)
 
 func _take_stance(key: String) -> void:
 	stance = Weapons.STANCES[key]
@@ -514,28 +634,66 @@ func _fire_impulse() -> void:
 		if b.impulse(position, i.range, stats.impulse_part, stats.impulse_stun):
 			rush = stats.impulse_rush
 
-func damage(amount: float, from: Vector3, source := "") -> void:
-	if invuln > 0.0 or state == "dead" or game.over:
+func damage(amount: float, from: Vector3, source := "", burns := 0.0) -> void:
+	if state == "dodge" and invuln > 0.0:
+		slipped()
+	if state == "dead" or game.over:
 		return
+	if parry > 0.0 and state == "attack" and not attack_done:
+		_counter()
+		return
+	if invuln > 0.0 or state == "revenge":
+		return
+	if state == "block" and facing.angle_to(Kit.flat(from - position)) < deg_to_rad(105):
+		stamina -= amount * Weapons.AXE.block_cost * stats.hold_cost
+		_fill(amount * Weapons.AXE.block_fill)
+		game.count("geblockt")
+		game.popup(position, "GEBLOCKT", Kit.SHIELD)
+		game.swing(position, facing, 1.6, 120, Kit.SHIELD)
+		game.hitstop(0.06)
+		game.vibrate(40)
+		knock = Vector3.ZERO
+		invuln = 0.25
+		if stamina > 0.0:
+			return
+		stamina = 0.0  # Block durchbrochen: der halbe Schaden kommt an
+		invuln = 0.0
+		amount = roundf(amount * 0.5)
 	hp -= amount
 	GameLog.add("schaden", {"von": source, "wert": amount})
 	game.count("erlitten", amount)
 	game.popup(position, "-%d" % amount, Kit.DANGER, 1)
 	game.shake(0.3)
 	game.vibrate(80)
-	charge_ring.visible = false
-	queued = ""
-	stance_pick = 0.0
-	knock = Kit.flat(position - from).normalized() * 11.0
-	state = "hurt"
-	timer = 0.4
 	invuln = 0.9
+	ignite(burns)
+	# Rammwerk: Wer ausholt oder auflädt, bleibt stehen.
+	var steady: bool = stats.poise > 0 and hp > 0.0 and (state == "charge" or (state == "attack" and not attack_done))
+	if not steady:
+		charge_ring.visible = false
+		queued = ""
+		stance_pick = 0.0
+		knock = Kit.flat(position - from).normalized() * 11.0
+		state = "hurt"
+		timer = 0.4
 	if hp <= 0.0:
 		hp = 0.0
 		state = "dead"
 		body.rotation.x = -PI / 2
 		body.position.y = 0.3
 		game.player_died()
+
+## Genau beim Treffer losgelassen: kein Schaden, sofort der Gegenschlag.
+func _counter() -> void:
+	parry = 0.0
+	invuln = 0.6
+	game.count("konter")
+	GameLog.add("konter", {})
+	game.popup(position, "KONTER!", Kit.PHASE)
+	game.hitstop(0.12)
+	game.vibrate(60)
+	_fill(30.0)
+	_start_attack(Weapons.COUNTER.merged({"counter": true}), "heavy")
 
 const CHARGE_COLORS := [Color("e9edf3"), Color("ffd21a"), Color("ff7a1a"), Color("ff2d2d")]
 
@@ -557,7 +715,7 @@ func _show_charge() -> void:
 func _animate(delta: float) -> void:
 	_show_charge()
 	rotation.y = Kit.yaw(facing)
-	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0
+	body.visible = invuln <= 0.0 or state == "dodge" or int(invuln * 20) % 2 == 0 or state in ["attack", "block", "revenge"]
 	body.animate(self, delta)
 	if state == "dodge" and weapon != "sword":
 		# Zwei Nachbilder je Ausweichen.

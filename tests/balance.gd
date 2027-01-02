@@ -5,16 +5,17 @@ extends SceneTree
 ## Haltungen (Fehler): Jede muss in ihrem Fach die beste sein, aber höchstens STANCE_MAX mal so gut wie ohne.
 ## Regel 4 (Warnung): Jagddauer mehr als 10 % neben dem Ziel. Kernwaffen sollen 15 % schneller erlegen.
 
-## Übliche Schlagfolgen je Waffe: [Liste, Nummer]. "dash" = beide Dashs, "charge" = Ladestufe.
+## Übliche Schlagfolgen je Waffe: [Liste, Nummer]. "dash" = beide Dashs, "charge" = Ladestufe, "hold" = gehalten.
 const ROTATION := {
 	"blades": [["light", 0], ["light", 1], ["light", 2], ["light", 3], ["dash", 0], ["dash", 1], ["link", "scissor"]],
 	"sword": [["light", 0], ["light", 1], ["link", "up"], ["heavy", 0], ["link", "back"], ["light", 2], ["link", "thrust"], ["heavy", 0], ["heavy", 1], ["heavy", 2]],
 	"hammer": [["light", 0], ["light", 1], ["light", 2], ["charge", 2]],
+	"axe": [["hold", 0], ["light", 1], ["light", 2], ["hold", 3], ["light", 0], ["light", 1], ["counter", 0]],
 }
 const AIM := 0.55        # so viel landet auf der passenden Stelle, der Rest verteilt sich
 const UPTIME := 0.62     # Anteil der Zeit, in der man wirklich zuschlägt
 const CORE_LEAD := 0.85
-const WEAPON_LEVEL := 1.24   # mittlere Stufe (+3)
+const WEAPON_LEVEL := 1.2    # gehärtet
 const STANCE_MAX := 1.5
 const WAVE_PLACES := 2.5     # so viele Stellen trifft eine Energiewelle im Mittel
 
@@ -31,6 +32,14 @@ func _strikes(weapon: String) -> Array:
 			"dash":
 				a = Weapons.DASH[step[1]]
 				time = a.get("time", Weapons.DODGE[weapon].time)
+			"hold":
+				a = Weapons.LIGHT[weapon][step[1]].duplicate()
+				a.damage *= 1.0 + Weapons.HOLD.more
+				a.stagger *= 1.0 + Weapons.HOLD.more
+				time = Weapons.HOLD.time
+			"counter":
+				a = Weapons.COUNTER
+				time = 1.6  # blocken und auf den Treffer warten
 			"charge":
 				a = Weapons.HAMMER_CHARGE[step[1]].duplicate()
 				a.damage *= 1.5  # mit Patrone aus der Dreierkombo
@@ -49,6 +58,8 @@ func _boost(weapon: String) -> float:
 		return (1.0 + d.crit + Weapons.OVERDRIVE.crit * share) * (1.0 + (Weapons.OVERDRIVE.speed - 1.0) * share)
 	if weapon == "sword":
 		return 1.0 + 0.2 * 0.45   # Haltung: im Schnitt +20 %, knapp die halbe Zeit
+	if weapon == "axe":
+		return 1.08  # Vergeltung, etwa alle 40 s
 	return 1.0
 
 func _metrics(weapon: String) -> Dictionary:

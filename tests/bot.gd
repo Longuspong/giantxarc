@@ -1,5 +1,5 @@
 extends SceneTree
-## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, kampf, pruefstand, marder. Alle zusammen: tests/run.sh
+## Rauchtest in unabhängigen Teilen: welt, jagd, nest, basis, zwei, waffen, kampf, pruefstand, marder, schmiede. Alle zusammen: tests/run.sh
 ## godot --headless --fixed-fps 60 -s tests/bot.gd -- --part=welt [--shots=<ordner>]
 ## Eigenes XDG_DATA_HOME verwenden: der Test löscht den Spielstand.
 
@@ -189,6 +189,7 @@ func _run() -> void:
 	if shots != "":
 		RenderingServer.render_loop_enabled = false
 	var w: World = game.world
+	game.save.tutorial = part != "schmiede"
 	await _frames(60)
 	match part:
 		"welt": await _part_welt(w)
@@ -200,6 +201,7 @@ func _run() -> void:
 		"kampf": await _part_kampf(w)
 		"pruefstand": await _part_pruefstand(w)
 		"marder": await _part_marder(w)
+		"schmiede": await _part_schmiede(w)
 	print("Teil %s: %s" % [part, "FEHLER" if failed else "bestanden"])
 	quit(1 if failed else 0)
 
@@ -254,7 +256,7 @@ func _part_jagd(w: World) -> void:
 	await _go(w.rooms.grove)
 	_check("Giant behält Schaden", game.boss != null and is_equal_approx(game.boss.hp, hp))
 	await _fight()
-	_check("Teile als Material", game.save.materials.get("Alpha-Kern", 0) == 1)
+	_check("Teile als Material", game.save.materials.get("Titan-Systemkern", 0) == 1)
 
 func _part_nest(w: World) -> void:
 	_set_giant("pipes")
@@ -312,7 +314,7 @@ func _part_nest(w: World) -> void:
 
 func _part_basis(w: World) -> void:
 	# Werkbank.
-	game.save.materials = {"Schrott": 30, "Sägeblatt": 1, "Alpha-Servo": 3, "Rammschild-Segment": 2, "Alpha-Kern": 1}
+	game.save.materials = {"Schrott": 30, "Sägeblatt": 1, "Alpha-Servo": 3, "Rammschild-Segment": 2, "Titan-Systemkern": 1}
 	game.travel_home()
 	await _wait_travel()
 	game.open_home()
@@ -990,7 +992,7 @@ func _part_marder(w: World) -> void:
 	_check("Mit drei fehlenden Teilen kein Wegspringen", not b._wants_hop(Vector3(0, 0, 2)))
 	await _shot("marder_zerlegt")
 	await _fight()
-	_check("Beute", game.save.materials.get("Marder-Kern", 0) == 1)
+	_check("Beute", game.save.materials.get("Feuer-Systemkern", 0) == 1)
 	await _frames(20)
 	await _shot("marder_tot")
 
@@ -1104,7 +1106,7 @@ func _part_pruefstand(w: World) -> void:
 	await _shot("einstellungen")
 	if shots == "":
 		root.size = Vector2i(1280, 720)  # ohne Fenster ist es 64 x 64, dann stimmen die Schrifthöhen nicht
-	for page in ["sword", "blades", "hammer", "colors"]:
+	for page in ["sword", "blades", "hammer", "axe", "colors"]:
 		game.open_guide(page, game._pause_menu)
 		await _frames(4)
 		await _shot("kombos_" + page)
@@ -1113,3 +1115,231 @@ func _part_pruefstand(w: World) -> void:
 	game._flip_setting("facing", game._pause_menu)
 	_check("Einstellung gemerkt", game.save.settings.facing and JSON.parse_string(FileAccess.get_file_as_string("user://save2.json")).settings.facing)
 	game.resume()
+
+## Einführung, Schmiede, Elemente, Rüstung, Fundstellen und die Klingenaxt.
+func _part_schmiede(w: World) -> void:
+	if shots == "":
+		root.size = Vector2i(1280, 720)
+	var p: Player = game.player
+	game.using_pad = true
+	game.use_touch = true
+	# Einführung am Prüfstand, Schritt für Schritt gespielt.
+	_check("Neuer Spielstand beginnt mit der Einführung", game.lesson_text().begins_with("1/"))
+	game.open_home()
+	await _frames(3)
+	await _shot("werkbank_neu")
+	game.close_home()
+	var stand: Boss = game._stand()
+	await _walk(stand._to_world(Vector3(0, 0, 3.4)), 0.5)
+	await _frames(3)
+	_check("Schritt 2 am Prüfstand", game.lesson == 1)
+	await _shot("einfuehrung")
+	Input.action_press("attack")
+	await _frames(300)
+	_release()
+	_check("Schritt 3 nach einer Kombo", game.lesson == 2)
+	for i in 2:
+		await _ready_again()
+		await _press("dodge")
+		await _frames(70)
+	_check("Schritt 4 nach dem Ausweichen", game.lesson == 3)
+	stand._break("plate", true)
+	await _frames(3)
+	_check("Geschafft, die Schmiede ist offen", game.save.tutorial and game.save.materials.get("Legierung", 0) == 4)
+	await _shot("schmiede_offen")
+
+	# Alter Spielstand: Stufen, Kerne und Rammpanzer ziehen um.
+	var old := {"levels": {"blades": 3, "sword": 5, "hammer": 0}, "materials": {"Alpha-Kern": 2, "Marder-Kern": 1}, "owned": ["saw", "armor"], "armor": {}}
+	Items.convert(old)
+	_check("Alter Spielstand umgerechnet", old.levels == {"blades": 1, "sword": 2, "hammer": 0} and old.materials == {"Titan-Systemkern": 2, "Feuer-Systemkern": 1} and old.owned == ["saw", "ram_chest"] and old.armor.chest == "ram_chest")
+
+	# Jedes Material in einem Rezept hat eine Quelle.
+	var lost := []
+	for id in Items.WEAPONS:
+		for cost in [Items.WEAPONS[id].get("cost", {})] + Items.WEAPONS[id].up:
+			lost += cost.keys().filter(func(k): return k != "Credits" and Items.source(k) == "")
+	for s in Items.SETS.values():
+		for slot in Items.ARMOR_SLOTS:
+			lost += s.pieces[slot].cost.keys().filter(func(k): return k != "Credits" and Items.source(k) == "")
+	for m in Items.RECIPES.values():
+		lost += m.cost.keys().filter(func(k): return k != "Credits" and Items.source(k) == "")
+	_check("Zu jedem Material steht die Herkunft da %s" % [lost], lost.is_empty())
+
+	# Schmiede: bauen, härten, anlegen, merken.
+	game.open_home()
+	await _frames(3)
+	await _shot("werkbank")
+	game.open_forge()
+	var panel := func() -> Vector2: return game.menu.get_child(1).get_child(0).size
+	for tab in Forge.TABS:
+		if tab != game.menu.tab:
+			game.menu.open_tab(tab)
+		await _frames(6)
+		await _shot("schmiede_%s_hilfe" % tab)
+		_check("Schmiede %s mit Erklärung passt auf den Schirm %s" % [tab, panel.call()], game.menu.help and panel.call().y <= 715.0 and panel.call().x <= 1275.0)
+	game.menu.open_tab("weapons")
+	_check("Erklärung kommt nur einmal", not game.menu.help)
+	game.menu._pick("blades_fire")
+	game.pin_goal({"tab": "weapons", "id": "blades_fire"})
+	await _frames(6)
+	await _shot("schmiede_gemerkt")
+	_check("Ohne Material kein Bau", not game.can_pay(Items.WEAPONS.blades_fire.cost) and not game.owns("blades_fire"))
+	for k in Items.SOURCES.keys() + ["Sägeblatt", "Alpha-Servo", "Rammschild-Segment", "Sichelklinge", "Drahtspule", "Peitschenspitze", "Maskensplitter", "Titan-Systemkern", "Feuer-Systemkern", "Alpha-Systemkern"]:
+		game.save.materials[k] = 60
+	game.save.credits = 999
+	game.forge_weapon("blades_fire")
+	await _frames(6)
+	await _shot("schmiede_feuerklingen")
+	_check("Kabelbrand-Klingen gebaut und gehärtet", game.save.weapon == "blades_fire" and game.player.weapon == "blades" and is_equal_approx(game.player.stats.damage, 1.2) and game.save.pin.is_empty())
+	_check("Kosten abgezogen", game.save.materials["Sichelklinge"] == 54 and game.save.credits == 939)
+	game.forge_weapon("blades_fire")
+	_check("Veredelt ist Schluss", is_equal_approx(game.player.stats.damage, 1.4) and Items.goal_cost({"tab": "weapons", "id": "blades_fire"}, game.save).is_empty())
+	game.forge_weapon("axe_fire")
+	await _frames(6)
+	game.menu._pick("axe_fire")
+	await _frames(6)
+	await _shot("schmiede_feueraxt")
+	# Rüstung: Werte und Boni.
+	game.menu.open_tab("armor")
+	for set_ in ["scrap", "ram", "wire"]:
+		for slot in Items.ARMOR_SLOTS:
+			game.forge_piece(set_ + "_" + slot)
+		game.menu._pick(set_ + "_chest")
+		await _frames(6)
+		await _shot("schmiede_set_" + set_)
+		var st: Dictionary = game.player.stats
+		match set_:
+			"scrap": _check("Bergungsset: Kits und Fundstellen", st.kits == 1 and st.scavenge == 1 and st.kit_heal == 65.0 and st.hp == 132.0 and game.player.repairs == 4)
+			"ram": _check("Rammwerk: steht fest", st.poise == 1 and is_equal_approx(st.hold_cost, 0.7) and st.hp == 148.0 and st.kits == 0)
+			"wire": _check("Kabelbrand: perfektes Ausweichen", is_equal_approx(st.perfect, 0.34) and is_equal_approx(st.dodge_cost, 0.75) and st.hp == 124.0)
+	game.wear_piece("ram_head")
+	game.wear_piece("ram_chest")
+	_check("Zwei halbe Sets", game.player.stats.poise == 0 and game.player.stats.perfect == 0.0 and is_equal_approx(game.player.stats.hold_cost, 0.7) and is_equal_approx(game.player.stats.dodge_cost, 0.75))
+	var iron: int = game.save.materials["Alpha-Servo"]
+	game._dismantle("ram_chest")
+	_check("Zerlegen gibt alles zurück und legt ab", game.save.materials["Alpha-Servo"] == iron + 5 and not game.save.armor.has("chest"))
+	game.close_forge()
+	game.close_home()
+
+	# Fundstellen liegen in jedem Gebiet und geben Material.
+	_check("Fundstellen in der Welt: %d" % w.finds.size(), w.finds.size() >= 18 and w.finds.all(func(f): return f.position.length() > 20.0))
+	_set_giant("pipes")
+	await _go(w.rooms.field)
+	await _fight()
+	p = game.player
+	var f: Find = w.finds.filter(func(x): return Kit.flat(x.position - w.rooms.field.center).length() < w.rooms.field.radius)[0]
+	var item := f.item
+	var had: int = game.save.materials[item]
+	await _walk(f.position, 2.4)
+	await _shot("fundstelle")
+	_release()
+	Input.action_press("attack")
+	for i in 600:
+		await physics_frame
+		if not is_instance_valid(f):
+			break
+	_release()
+	_check("Fundstelle ohne Zielen abgebaut", not is_instance_valid(f) and game.save.materials[item] >= had + Find.YIELD)
+	await _ready_again()
+
+	# Jede Waffe bekommt den Schwanz ab, wenn man genau dahinter steht und draufhaut.
+	var tails := {}
+	for mix in {"Schwert": Weapons.SLASH, "Hammer": Weapons.SMASH, "Klingen": Weapons.CORE}:
+		tails[mix] = _hits_to_break({"Schwert": Weapons.SLASH, "Hammer": Weapons.SMASH, "Klingen": Weapons.CORE}[mix], "tail", Vector3(0, 0, -5.6))
+	print("  Treffer bis der Schwanz ab ist: %s" % tails)
+	_check("Auch Hammer und Klingen trennen den Schwanz ab, das Schwert am schnellsten", tails.Schwert < tails.Hammer and tails.Hammer < tails.Schwert * 2.6 and tails.Klingen < tails.Schwert * 3.2)
+
+	# Feuer: Belastung, Brand, Feuer gegen Feuer.
+	var b := _dummy()
+	b.position = p.position + Vector3(0, 0, 5)
+	b.state = "walk"
+	var hot := _hit(200.0, Weapons.SLASH, {"element": "fire", "arc": 360, "reach": 9.0})
+	var blows := 0
+	while b.burning <= 0.0 and blows < 60:
+		b.take_hit(p.position, Vector3(0, 0, 1), hot)
+		blows += 1
+	_check("Rammbock brennt nach %d Treffern" % blows, blows == 12)
+	var before := b.hp
+	for i in 60:
+		b._burn(1.0 / 60.0)
+	_check("Brand kostet ein halbes Prozent je Sekunde", absf(before - b.hp - b.max_hp * 0.005) < 1.0)
+	_check("Danach hält er mehr aus", is_equal_approx(b.load_limit, 720.0))
+	_drop(b)
+	var fire := Damage.deal(100.0, Weapons.SLASH, "body", "", "fire", "fire")
+	var cold := Damage.deal(100.0, Weapons.SLASH, "body", "", "fire", "titan")
+	_check("Feuer gegen Feuer: 10 % weniger, gegen Titan gleich", is_equal_approx(fire.life, cold.life * 0.9) and is_equal_approx(fire.load, 10.0) and is_equal_approx(cold.load, 20.0))
+	p.hp = 100.0
+	p.ignite(3.0)
+	await _frames(70)
+	_check("Brennen kostet Leben (%.0f)" % p.hp, p.hp <= 96.0 and p.burning > 0.0)
+	await _shot("spieler_brennt")
+	await _ready_again()
+	await _press("dodge")
+	_check("Ausweichen löscht", p.burning == 0.0)
+	await _frames(60)
+
+	# Klingenaxt: Kombo, Halten, Block, Konter, Vergeltung.
+	p.drawn = true
+	_check("Axt in der Hand", p.weapon == "axe" and p.item == "axe_fire")
+	Input.action_press("attack")
+	await _frames(15)
+	Input.action_release("attack")
+	var plain := 0.0
+	while not p.attack_done:
+		await physics_frame
+	plain = p.power
+	await _ready_again()
+	p.combo = 0
+	Input.action_press("attack")
+	while not (p.state == "attack" and p.attack_done):
+		await physics_frame
+	_check("Gehalten lädt der erste Schlag auf", plain < 1.0 and p.power == 1.0)
+	_release()
+	await _ready_again()
+	p.hp = p.max_hp
+	p.stamina = 100.0
+	p.invuln = 0.0
+	p.meter = 0.0
+	Input.action_press("heavy")
+	await _frames(12)
+	_check("SCHWER halten blockt", p.state == "block")
+	await _shot("axt_block")
+	p.damage(20.0, p.position + p.facing * 3.0, "test")
+	_check("Block: kein Schaden, Ausdauer und Leiste", p.hp == p.max_hp and p.stamina < 90.0 and is_equal_approx(p.meter, 26.0) and p.state == "block")
+	await _frames(40)
+	while Engine.time_scale < 1.0:
+		await physics_frame
+	p.damage(20.0, p.position - p.facing * 3.0, "test")
+	_check("Von hinten schützt er nicht", p.hp < p.max_hp)
+	Input.action_release("heavy")
+	await _ready_again()
+	p.hp = p.max_hp
+	p.invuln = 0.0
+	Input.action_press("heavy")
+	await _frames(10)
+	Input.action_release("heavy")
+	await _frames(4)
+	p.damage(20.0, p.position + p.facing * 3.0, "test")
+	_check("Genau losgelassen: Konter", p.hp == p.max_hp and p.attack.get("counter", false) and game.tally.get("konter", 0) == 1)
+	await _shot("axt_konter")
+	await _ready_again()
+	b = _dummy()
+	b.position = p.position + p.facing * 4.0
+	b.state = "walk"
+	p.meter = 100.0
+	_steer(b.position)
+	await _press("skill")
+	_check("Vergeltung dreht los", p.state == "revenge")
+	var life := b.hp
+	await _frames(50)
+	await _shot("axt_vergeltung")
+	await _frames(90)
+	_release()
+	_check("Vergeltung trifft und endet (%d Schaden)" % (life - b.hp), b.hp < life - 200.0 and p.state != "revenge" and p.meter < 30.0)
+	_drop(b)
+	# Perfektes Ausweichen: Der Hieb hätte am alten Platz getroffen.
+	await _ready_again()
+	p.stamina = 100.0
+	await _press("dodge")
+	p.damage(20.0, p.position, "test")
+	_check("Perfekt ausgewichen", p.perfect and game.tally.get("perfekt", 0) >= 1)

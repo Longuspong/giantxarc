@@ -15,6 +15,7 @@ var glow := Color.WHITE
 var links: Array = []        # gemeinsam mit dem Nachbarn: {"a", "b", "pts"}
 var solids: Array = []       # {"pos", "r"}
 var pylons: Array = []       # Knoten, zerstörbar; stammen aus dem Mörser des Rammbocks
+var find_spots := []       # [Ort, Material]
 var pack_spots: Array = []
 var nest_pos := Vector3.ZERO
 var live := false            # Gegner vorhanden
@@ -165,6 +166,17 @@ func _place_things() -> void:
 		if p != null:
 			pack_spots.append(p)
 			taken.append({"pos": p, "r": 5.0})
+
+	# Fundstellen mit eigenem Zufall, damit die Räume sonst bleiben, wie sie sind.
+	var keep := _rng
+	_rng = RandomNumberGenerator.new()
+	_rng.seed = hash("fund" + id + str(data.get("seed", 0)))
+	for i in int(data.get("finds", 2 if data.biome == "nest" else 4)):
+		var p = _free_spot(taken, 1.0, 4.0, 2.0)
+		if p != null:
+			find_spots.append([p, ("Kristall" if data.biome in ["basin", "grove", "crater", "nest"] else "Legierung") if i % 4 < 3 else ("Legierung" if data.biome in ["basin", "grove", "crater", "nest"] else "Kristall")])
+			taken.append({"pos": p, "r": 1.5})
+	_rng = keep
 
 ## Freier Platz mit Luft zu Rand, Gängen und anderen Dingen. gap lässt den Giant durch.
 func _free_spot(taken: Array, r: float, from_center: float, gap := 5.0):

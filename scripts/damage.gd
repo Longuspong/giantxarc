@@ -19,14 +19,26 @@ const PART := {
 ## Kernschock: So viel seines Lebens kostet den Giant jedes verlorene Teil.
 const SHOCK := 0.05
 
-## Elemente folgen nach dem MVP: bisher ist alles Titan und damit neutral.
-const AFFINITY := {"titan": {"titan": 1.0}}
+## Elemente: Ein Anteil des Schadens wird umgewandelt, es kommt nichts obendrauf. Nur dieser Anteil hängt von der Affinität ab.
+## Titan ist gegen nichts stark oder schwach und hat dafür mehr Wucht.
+const AFFINITY := {"titan": {}, "fire": {"fire": 0.5}}
+const SHARE := 0.2           # so viel macht eine Elementwaffe davon
+const TITAN_FORCE := 1.1
+## Belastung: So viel Elementschaden, bis der Giant brennt; danach jedes Mal mehr. Feuer-Giants halten doppelt so viel aus.
+const LOAD := {"fire": 480.0}
+const LOAD_GROWTH := 1.5
+## Brennt: so lange, und so viel seines Lebens kostet es je Sekunde.
+const BURN := {"time": 8.0, "rate": 0.005}
 
-## mix = Anteile der Schadensarten, z. B. {"break": 0.75, "core": 0.25}.
-## Ergebnis: life und part (Schaden), by (Leben je Schadensart).
-static func deal(amount: float, mix: Dictionary, place: String, kind := "", element := "titan", target := "titan") -> Dictionary:
-	var out := {"life": 0.0, "part": 0.0, "by": {}}
-	var fit: float = AFFINITY.get(element, {}).get(target, 1.0)
+## mix = Anteile der Schadensarten, z. B. {"break": 0.75, "core": 0.25}. share = Anteil, der Elementschaden wird.
+## Ergebnis: life und part (Schaden), by (Leben je Schadensart), load (Belastung).
+static func deal(amount: float, mix: Dictionary, place: String, kind := "", element := "titan", target := "titan", share := SHARE) -> Dictionary:
+	var out := {"life": 0.0, "part": 0.0, "by": {}, "load": 0.0}
+	var fit := 1.0
+	if element != "titan":
+		var match_: float = AFFINITY[element].get(target, 1.0)
+		fit = 1.0 - share + share * match_
+		out.load = amount * share * match_
 	for type in mix:
 		var d: float = amount * mix[type] * fit
 		out.by[type] = d * LIFE[place][type]

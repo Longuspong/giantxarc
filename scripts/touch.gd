@@ -144,7 +144,7 @@ func _draw() -> void:
 					fill = Color(Kit.PHASE, 0.9)
 			"skill":
 				ready = p.skill_ready()
-				label = Weapons.DEFS[p.weapon].skill
+				label = p._boost().get("name", Weapons.DEFS[p.weapon].skill) if p.weapon == "blades" else Weapons.DEFS[p.weapon].skill
 				if ready and p.weapon != "hammer":
 					fill = Color(Kit.PHASE, 0.9)
 				elif not ready and p.weapon == "hammer":
@@ -152,6 +152,8 @@ func _draw() -> void:
 			"repair":
 				ready = p.repairs > 0
 				label = "KIT %d" % p.repairs
+		if b.action == "heavy" and p.weapon == "axe":
+			label = "BLOCK"
 		if p.stance_pick > 0.0 and Weapons.STANCES.has(b.action):
 			label = Weapons.STANCES[b.action].name
 			ready = true
@@ -168,7 +170,7 @@ func _draw() -> void:
 			draw_arc(c, b.r + 14, -PI / 2, -PI / 2 + TAU * min(1.0, p.charge / full), 48, Kit.INK, 20.0)
 			draw_arc(c, b.r + 14, -PI / 2, -PI / 2 + TAU * min(1.0, p.charge / full), 48, Player.CHARGE_COLORS[p.charge_level()], 14.0)
 		draw_circle(c, b.r, fill)
-		draw_arc(c, b.r, 0, TAU, 9, Kit.INK, 3.0)
+		draw_arc(c, b.r, 0, TAU, 48, Kit.INK, 3.0)
 		if b.action == "skill" and p.weapon != "hammer":
 			# Füllstand der Leiste oder Restzeit als Ring am Knopf.
 			var part := p.skill_level()
@@ -176,14 +178,14 @@ func _draw() -> void:
 		_text(c, label, 20, b.r * 1.55)
 	var g := _gear_center()
 	draw_circle(g, 38, Color(Kit.F10, 0.95) if held.values().has("holster") else Color(1, 0.99, 0.96, 0.8))
-	draw_arc(g, 38, 0, TAU, 9, Kit.INK, 3.0)
+	draw_arc(g, 38, 0, TAU, 48, Kit.INK, 3.0)
 	_text(g, "WEG" if p.drawn else "ZIEHEN", 16, 60.0)
 	var pc := _pause_center()
 	draw_circle(pc, 34, Color(1, 0.99, 0.96, 0.85))
-	draw_arc(pc, 34, 0, TAU, 9, Kit.INK, 3.0)
+	draw_arc(pc, 34, 0, TAU, 48, Kit.INK, 3.0)
 	for x in [-9.0, 9.0]:
 		draw_rect(Rect2(pc + Vector2(x - 4, -13), Vector2(8, 26)), Kit.INK)
 	var m := margins()
 	var o := stick_origin if stick_finger >= 0 else Vector2(180 + m.x, size.y - 170 - m.z)
-	draw_arc(o, STICK_RADIUS, 0, TAU, 9, Color(Kit.INK, 0.5), 3.0)
+	draw_arc(o, STICK_RADIUS, 0, TAU, 48, Color(Kit.INK, 0.5), 3.0)
 	draw_circle(o + stick * (STICK_RADIUS - 25.0), 40, Color(Kit.PLAYER, 0.75))

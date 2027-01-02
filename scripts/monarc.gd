@@ -81,8 +81,30 @@ var step := 0.0                    # Laufzyklus
 var deep := 0.0                     # Ausfallschritt: so tief geht der Körper mit
 var goal := {}                     # Zielwinkel der aktuellen Pose
 
-func build(weapon_: String) -> void:
+var element := "titan"
+var armor := {}                    # Platz -> angelegtes Teil, z. B. {"head": "ram_head"}
+var edge_color := Kit.PHASE
+
+## Farben je Set: a = Platten, b = zweite Farbe, trim = Kragen, light = Leuchtfugen.
+static var LOOKS := {
+	"": {"a": WHITE, "b": BLUE, "trim": Kit.F10, "light": Kit.OVERSHIELD},
+	"scrap": {"a": Color("c8b28c"), "b": Color("b5622f"), "trim": Color("7f8d8c"), "light": Color("ffd76a")},
+	"ram": {"a": Color("8c95a6"), "b": Kit.F10, "trim": Color("2b3244"), "light": Color("ffb347")},
+	"wire": {"a": Color("434b63"), "b": Color("e9edf3"), "trim": Color("b56a3c"), "light": Kit.FIRE},
+}
+
+func _set_of(slot: String) -> String:
+	return armor.get(slot, "").split("_")[0]
+
+func _colors(slot: String) -> Dictionary:
+	return LOOKS[_set_of(slot)]
+
+func build(weapon_: String, element_ := "titan", armor_ := {}) -> void:
 	weapon = weapon_
+	element = element_
+	armor = armor_
+	if element == "fire":
+		edge_color = Kit.FIRE
 	mats = {"solid": Kit.batch_mat("toon"), "ink": Kit.batch_mat("ink"), "glow": Kit.batch_mat("glow")}
 	scale = Vector3.ONE * 1.12
 	hips = _joint(self, Vector3(0, 0.84, 0))
@@ -104,6 +126,7 @@ func build(weapon_: String) -> void:
 				_build_blade(i)
 		"sword": _build_sword()
 		"hammer": _build_hammer()
+		"axe": _build_axe()
 
 ## Waffe von der Hand an den Körper hängen oder zurück. Ort und Lage je Waffe.
 func wear(on: bool) -> void:
@@ -125,9 +148,23 @@ func wear(on: bool) -> void:
 				gear[i].position = Vector3(-0.42, 0.78, -0.5)
 				gear[i].rotation = Vector3(1.0, 0.0, 0.0)
 				gear[i].transform.basis = Basis.looking_at(Vector3(-0.52, 1.0, 0.12)) * Basis(Vector3.FORWARD, 1.2)
-			"hammer":  # Kopf oben hinter der linken Schulter
+			"hammer", "axe":  # Kopf oben hinter der linken Schulter
 				gear[i].position = Vector3(-0.14, 0.02, -0.56)
 				gear[i].transform.basis = Basis.looking_at(Vector3(-0.42, -1.0, 0.1))
+
+## Ruhige Haltung für die Vorschau in der Schmiede, ohne Spielfigur.
+func pose_still() -> void:
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		leg[i].rotation = Vector3(0.16 if i == 0 else -0.18, 0, s * 0.09)
+		knee[i].rotation.x = 0.14
+		var long := weapon in ["axe", "hammer"] and i == 0  # lange Waffen zur Seite gehalten
+		arm[i].rotation = Vector3(-0.35 if weapon == "blades" or i == 0 else 0.1, 0, s * (0.85 if long else 0.3))
+		elbow[i].rotation.x = -0.6
+		if i < grip.size() and (i == 0 or weapon == "blades"):
+			_grip(i, {"blades": -0.5, "sword": -0.75, "hammer": 1.35, "axe": 1.35}[weapon], 1.0, {"blades": s * 0.35, "sword": 0.15}.get(weapon, -0.5))
+	for i in scarf.size():
+		scarf[i].rotation.x = 0.4 if i == 0 else 0.08
 
 func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
@@ -138,44 +175,47 @@ func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 # ---------------------------------------------------------------- Bauteile
 
 func _build_hips() -> void:
+	var c := _colors("legs")
 	var l := Limb.new()
 	l.plate(Vector2(0.3, 0.26), Vector2(0.38, 0.3), 0.16, Kit.FRAME, Vector3.ZERO)
-	l.plate(Vector2(0.12, 0.07), Vector2(0.22, 0.1), 0.22, BLUE, Vector3(0, -0.03, 0.17), Vector3(-0.15, 0, 0))
+	l.plate(Vector2(0.12, 0.07), Vector2(0.22, 0.1), 0.22, c.b, Vector3(0, -0.03, 0.17), Vector3(-0.15, 0, 0))
 	for s in [-1.0, 1.0]:
-		l.plate(Vector2(0.1, 0.24), Vector2(0.1, 0.32), 0.24, WHITE, Vector3(s * 0.27, -0.03, 0), Vector3(0, 0, s * 0.22))
+		l.plate(Vector2(0.1, 0.24), Vector2(0.1, 0.32), 0.24, c.a, Vector3(s * 0.27, -0.03, 0), Vector3(0, 0, s * 0.22))
 	l.commit(hips, mats)
 
 func _build_torso() -> void:
+	var c := _colors("chest")
 	var l := Limb.new()
 	l.cyl(0.15, 0.17, 0.18, Kit.FRAME, Vector3(0, 0.07, 0))
-	l.plate(Vector2(0.4, 0.32), Vector2(0.74, 0.46), 0.42, WHITE, Vector3(0, 0.33, 0))
+	l.plate(Vector2(0.4, 0.32), Vector2(0.74, 0.46), 0.42, c.a, Vector3(0, 0.33, 0))
 	# Brustplatten mit leuchtender Fuge, darunter der Kern.
 	for s in [-1.0, 1.0]:
-		l.plate(Vector2(0.2, 0.07), Vector2(0.3, 0.09), 0.2, BLUE, Vector3(s * 0.18, 0.4, 0.21), Vector3(0.16, 0, s * 0.12))
-		l.light(Vector3(0.24, 0.035, 0.03), Vector3(s * 0.15, 0.27, 0.215), Kit.OVERSHIELD, Vector3(0, 0, s * 0.5))
+		l.plate(Vector2(0.2, 0.07), Vector2(0.3, 0.09), 0.2, c.b, Vector3(s * 0.18, 0.4, 0.21), Vector3(0.16, 0, s * 0.12))
+		l.light(Vector3(0.24, 0.035, 0.03), Vector3(s * 0.15, 0.27, 0.215), c.light, Vector3(0, 0, s * 0.5))
 	l.cyl(0.09, 0.09, 0.08, Kit.FRAME, Vector3(0, 0.24, 0.19), Vector3(PI / 2, 0, 0), 6)
-	l.glow.cyl(0.062, 0.062, 0.1, Kit.OVERSHIELD, Vector3(0, 0.24, 0.195), 6, Vector3(PI / 2, 0, 0))
+	l.glow.cyl(0.062, 0.062, 0.1, c.light, Vector3(0, 0.24, 0.195), 6, Vector3(PI / 2, 0, 0))
 	# Kragen mit Warnstreifen.
-	l.plate(Vector2(0.42, 0.36), Vector2(0.3, 0.28), 0.1, Kit.F10, Vector3(0, 0.57, 0))
+	l.plate(Vector2(0.42, 0.36), Vector2(0.3, 0.28), 0.1, c.trim, Vector3(0, 0.57, 0))
 	for x in [-0.14, 0.0, 0.14]:
 		l.solid.box(Vector3(0.05, 0.075, 0.02), Kit.INK, Vector3(x, 0.565, 0.168), Vector3(-0.35, 0, 0.5))
 	# Rückentornister mit zwei Düsen.
-	l.plate(Vector2(0.38, 0.16), Vector2(0.5, 0.22), 0.4, WHITE, Vector3(0, 0.36, -0.29))
-	l.box(Vector3(0.16, 0.36, 0.06), BLUE, Vector3(0, 0.38, -0.4))
+	l.plate(Vector2(0.38, 0.16), Vector2(0.5, 0.22), 0.4, c.a, Vector3(0, 0.36, -0.29))
+	l.box(Vector3(0.16, 0.36, 0.06), c.b, Vector3(0, 0.38, -0.4))
 	for s in [-1.0, 1.0]:
 		l.cyl(0.11, 0.07, 0.2, Kit.FRAME, Vector3(s * 0.16, 0.12, -0.36), Vector3(0.35, 0, 0))
-		l.glow.cyl(0.075, 0.075, 0.02, Kit.OVERSHIELD, Vector3(s * 0.16, 0.022, -0.396), 8, Vector3(0.35, 0, 0))
+		l.glow.cyl(0.075, 0.075, 0.02, c.light, Vector3(s * 0.16, 0.022, -0.396), 8, Vector3(0.35, 0, 0))
 		# Schulterplatten: blauer Rand, helle Kappe, Leuchtfuge.
 		var tilt := Vector3(0, 0, -s * 0.3)
-		l.plate(Vector2(0.4, 0.46), Vector2(0.38, 0.44), 0.09, BLUE, Vector3(s * 0.5, 0.42, 0), tilt)
-		l.plate(Vector2(0.36, 0.42), Vector2(0.22, 0.28), 0.18, WHITE, Vector3(s * 0.54, 0.55, 0), tilt)
-		l.solid.frustum(Vector2(0.375, 0.13), Vector2(0.235, 0.1), 0.19, BLUE, Limb.at(Vector3(s * 0.54, 0.555, 0), tilt))
-		l.light(Vector3(0.035, 0.03, 0.3), Vector3(s * 0.72, 0.485, 0), Kit.OVERSHIELD, tilt)
+		l.plate(Vector2(0.4, 0.46), Vector2(0.38, 0.44), 0.09, c.b, Vector3(s * 0.5, 0.42, 0), tilt)
+		l.plate(Vector2(0.36, 0.42), Vector2(0.22, 0.28), 0.18, c.a, Vector3(s * 0.54, 0.55, 0), tilt)
+		l.solid.frustum(Vector2(0.375, 0.13), Vector2(0.235, 0.1), 0.19, c.b, Limb.at(Vector3(s * 0.54, 0.555, 0), tilt))
+		l.light(Vector3(0.035, 0.03, 0.3), Vector3(s * 0.72, 0.485, 0), c.light, tilt)
+	_trim_chest(l)
 	l.commit(torso, mats)
 	# Flammen nur beim Ausweichen und im Überladen.
 	for s in [-1.0, 1.0]:
 		var f := Kit.Batch.new()
-		f.cyl(0.02, 0.11, 0.5, Kit.OVERSHIELD, Vector3(0, -0.25, 0), 6)
+		f.cyl(0.02, 0.11, 0.5, c.light, Vector3(0, -0.25, 0), 6)
 		f.cyl(0.0, 0.06, 0.32, Color.WHITE, Vector3(0, -0.16, 0.05), 6)
 		var n := _joint(torso, Vector3(s * 0.16, 0.02, -0.4))
 		n.rotation.x = 0.8
@@ -184,49 +224,56 @@ func _build_torso() -> void:
 		flames.append(n)
 
 func _build_head() -> void:
+	var c := _colors("head")
 	var l := Limb.new()
 	l.cyl(0.09, 0.09, 0.12, Kit.FRAME, Vector3(0, 0.02, 0))
-	l.plate(Vector2(0.27, 0.28), Vector2(0.36, 0.4), 0.27, WHITE, Vector3(0, 0.2, 0))
+	l.plate(Vector2(0.27, 0.28), Vector2(0.36, 0.4), 0.27, c.a, Vector3(0, 0.2, 0))
 	l.plate(Vector2(0.16, 0.09), Vector2(0.22, 0.12), 0.1, GREY, Vector3(0, 0.1, 0.16))
 	# Ein durchgehendes Visierband, leicht nach oben geneigt, damit man es von oben sieht.
 	l.solid.box(Vector3(0.385, 0.17, 0.06), Kit.INK, Vector3(0, 0.245, 0.195), Vector3(-0.45, 0, 0))
-	l.light(Vector3(0.33, 0.095, 0.06), Vector3(0, 0.25, 0.208), Kit.OVERSHIELD, Vector3(-0.45, 0, 0))
+	l.light(Vector3(0.33, 0.095, 0.06), Vector3(0, 0.25, 0.208), c.light, Vector3(-0.45, 0, 0))
 	# Nach hinten geschwungene Helmplatten.
-	l.prism([Vector2(0.17, 0.34), Vector2(0.06, 0.43), Vector2(-0.12, 0.45), Vector2(-0.4, 0.44), Vector2(-0.24, 0.3), Vector2(-0.18, 0.26)], 0.13, BLUE)
+	l.prism([Vector2(0.17, 0.34), Vector2(0.06, 0.43), Vector2(-0.12, 0.45), Vector2(-0.4, 0.44), Vector2(-0.24, 0.3), Vector2(-0.18, 0.26)], 0.13, c.b)
 	for s in [-1.0, 1.0]:
-		l.prism([Vector2(0.15, 0.33), Vector2(0.02, 0.39), Vector2(-0.32, 0.37), Vector2(-0.22, 0.26), Vector2(-0.18, 0.2)], 0.11, WHITE, Vector3(s * 0.135, 0, 0))
+		l.prism([Vector2(0.15, 0.33), Vector2(0.02, 0.39), Vector2(-0.32, 0.37), Vector2(-0.22, 0.26), Vector2(-0.18, 0.2)], 0.11, c.a, Vector3(s * 0.135, 0, 0))
 		# Ohrscheibe, daran zwei Antennenblätter.
 		l.cyl(0.1, 0.1, 0.07, GREY, Vector3(s * 0.2, 0.2, -0.03), Vector3(0, 0, PI / 2))
-		l.glow.cyl(0.05, 0.05, 0.08, Kit.OVERSHIELD, Vector3(s * 0.2, 0.2, -0.03), 8, Vector3(0, 0, PI / 2))
-	l.prism([Vector2(-0.02, 0.2), Vector2(-0.1, 0.26), Vector2(-0.34, 0.6), Vector2(-0.16, 0.2)], 0.035, WHITE, Vector3(0.25, 0, 0))
-	l.prism([Vector2(-0.06, 0.16), Vector2(-0.12, 0.22), Vector2(-0.4, 0.36), Vector2(-0.16, 0.13)], 0.035, WHITE, Vector3(0.25, 0, 0))
+		l.glow.cyl(0.05, 0.05, 0.08, c.light, Vector3(s * 0.2, 0.2, -0.03), 8, Vector3(0, 0, PI / 2))
+	l.prism([Vector2(-0.02, 0.2), Vector2(-0.1, 0.26), Vector2(-0.34, 0.6), Vector2(-0.16, 0.2)], 0.035, c.a, Vector3(0.25, 0, 0))
+	l.prism([Vector2(-0.06, 0.16), Vector2(-0.12, 0.22), Vector2(-0.4, 0.36), Vector2(-0.16, 0.13)], 0.035, c.a, Vector3(0.25, 0, 0))
+	_trim_head(l)
 	l.commit(head, mats)
 
 func _build_leg(side: float) -> void:
+	var c := _colors("legs")
+	var f := _colors("feet")
 	var hip := _joint(hips, Vector3(side * 0.17, -0.05, 0))
 	var l := Limb.new()
 	l.cyl(0.085, 0.1, 0.34, Kit.FRAME, Vector3(0, -0.17, 0))
-	l.plate(Vector2(0.2, 0.22), Vector2(0.23, 0.27), 0.22, WHITE, Vector3(0, -0.14, 0.02))
+	l.plate(Vector2(0.2, 0.22), Vector2(0.23, 0.27), 0.22, c.a, Vector3(0, -0.14, 0.02))
+	_trim_leg(l, side)
 	l.commit(hip, mats)
 	var k := _joint(hip, Vector3(0, -0.35, 0))
 	l = Limb.new()
-	l.plate(Vector2(0.27, 0.32), Vector2(0.18, 0.2), 0.32, WHITE, Vector3(0, -0.19, 0))
-	l.plate(Vector2(0.15, 0.08), Vector2(0.19, 0.1), 0.18, BLUE, Vector3(0, -0.02, 0.12), Vector3(-0.1, 0, 0))
+	l.plate(Vector2(0.27, 0.32), Vector2(0.18, 0.2), 0.32, f.a, Vector3(0, -0.19, 0))
+	l.plate(Vector2(0.15, 0.08), Vector2(0.19, 0.1), 0.18, f.b, Vector3(0, -0.02, 0.12), Vector3(-0.1, 0, 0))
 	l.plate(Vector2(0.25, 0.44), Vector2(0.2, 0.26), 0.11, Kit.FRAME, Vector3(0, -0.4, 0.05), Vector3.ZERO, Vector2(0, -0.05))
-	l.light(Vector3(0.2, 0.03, 0.03), Vector3(0, -0.29, 0.15))
+	l.light(Vector3(0.2, 0.03, 0.03), Vector3(0, -0.29, 0.15), f.light)
+	_trim_foot(l, side)
 	l.commit(k, mats)
 	leg.append(hip)
 	knee.append(k)
 
 func _build_arm(side: float) -> void:
+	var c := _colors("chest")
 	var a := _joint(torso, Vector3(side * 0.46, 0.42, 0))
 	var l := Limb.new()
 	l.cyl(0.075, 0.085, 0.28, Kit.FRAME, Vector3(0, -0.13, 0))
 	l.commit(a, mats)
 	var e := _joint(a, Vector3(0, -0.27, 0))
 	l = Limb.new()
-	l.plate(Vector2(0.21, 0.23), Vector2(0.15, 0.17), 0.26, WHITE, Vector3(0, -0.13, 0))
-	l.plate(Vector2(0.25, 0.27), Vector2(0.24, 0.26), 0.07, BLUE, Vector3(0, -0.21, 0))
+	l.plate(Vector2(0.21, 0.23), Vector2(0.15, 0.17), 0.26, c.a, Vector3(0, -0.13, 0))
+	l.plate(Vector2(0.25, 0.27), Vector2(0.24, 0.26), 0.07, c.b, Vector3(0, -0.21, 0))
 	l.box(Vector3(0.12, 0.13, 0.13), Kit.FRAME, Vector3(0, -0.32, 0))
 	l.commit(e, mats)
 	arm.append(a)
@@ -255,21 +302,23 @@ func _edge() -> StandardMaterial3D:
 
 ## Doppelklinge: die Klinge läuft um die Faust herum, der Griff sitzt im Griffloch.
 func _build_blade(i: int) -> void:
+	var plate := Color("3c4358") if element == "fire" else WHITE
+	var field := Color("b56a3c") if element == "fire" else BLUE
 	var g: Node3D = gear[i]
 	var roll := Vector3(0, 0, -1.15 if i == 0 else 1.15)
 	var l := Limb.new()
 	# Griff mit Wicklung, parallel zur Schneide.
 	l.box(Vector3(0.07, 0.07, 0.56), Kit.FRAME, Vector3.ZERO)
 	for z in [-0.17, 0.17]:
-		l.box(Vector3(0.08, 0.08, 0.05), BLUE, Vector3(0, 0, z))
+		l.box(Vector3(0.08, 0.08, 0.05), field, Vector3(0, 0, z))
 	# Rahmen um das Griffloch: hinten Haken, außen Steg, vorn Übergang in die Klinge.
-	l.prism([Vector2(-0.24, 0.07), Vector2(-0.4, 0.12), Vector2(-0.56, 0.08), Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(-0.2, -0.33), Vector2(-0.31, -0.12)], 0.09, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(-0.22, -0.33), Vector2(-0.22, -0.45), Vector2(0.3, -0.48), Vector2(0.3, -0.35)], 0.08, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.24, 0.07), Vector2(0.33, -0.12), Vector2(0.28, -0.34), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(0.88, 0.05), Vector2(0.6, 0.0), Vector2(0.44, 0.13)], 0.08, WHITE, Vector3.ZERO, roll)
-	l.prism([Vector2(0.44, -0.04), Vector2(0.42, -0.27), Vector2(0.68, -0.25), Vector2(0.92, -0.08), Vector2(0.62, -0.08)], 0.095, BLUE, Vector3.ZERO, roll, false)
+	l.prism([Vector2(-0.24, 0.07), Vector2(-0.4, 0.12), Vector2(-0.56, 0.08), Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(-0.2, -0.33), Vector2(-0.31, -0.12)], 0.09, plate, Vector3.ZERO, roll)
+	l.prism([Vector2(-0.22, -0.33), Vector2(-0.22, -0.45), Vector2(0.3, -0.48), Vector2(0.3, -0.35)], 0.08, plate, Vector3.ZERO, roll)
+	l.prism([Vector2(0.24, 0.07), Vector2(0.33, -0.12), Vector2(0.28, -0.34), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(0.88, 0.05), Vector2(0.6, 0.0), Vector2(0.44, 0.13)], 0.08, plate, Vector3.ZERO, roll)
+	l.prism([Vector2(0.44, -0.04), Vector2(0.42, -0.27), Vector2(0.68, -0.25), Vector2(0.92, -0.08), Vector2(0.62, -0.08)], 0.095, field, Vector3.ZERO, roll, false)
 	l.commit(g, mats)
 	var e := Limb.new()
-	e.light_prism([Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(1.1, -0.22), Vector2(0.72, -0.52), Vector2(0.28, -0.6), Vector2(-0.24, -0.55)], 0.045, Kit.PHASE, Vector3.ZERO, roll)
+	e.light_prism([Vector2(-0.44, -0.24), Vector2(-0.2, -0.44), Vector2(0.28, -0.48), Vector2(0.66, -0.41), Vector2(0.98, -0.2), Vector2(1.2, 0.18), Vector2(1.1, -0.22), Vector2(0.72, -0.52), Vector2(0.28, -0.6), Vector2(-0.24, -0.55)], 0.045, edge_color, Vector3.ZERO, roll)
 	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
 
 ## Trennschwert: gerade, schmal und groß, mit kantiger Parierstange.
@@ -289,7 +338,7 @@ func _build_sword() -> void:
 	l.commit(g, mats)
 	var e := Limb.new()
 	for s in [-1.0, 1.0]:
-		e.light_prism([Vector2(0.4, s * 0.08), Vector2(1.72, s * 0.065), Vector2(2.02, 0.0), Vector2(2.18, 0.0), Vector2(1.78, s * 0.135), Vector2(0.52, s * 0.15)], 0.04, Kit.PHASE, Vector3.ZERO, roll)
+		e.light_prism([Vector2(0.4, s * 0.08), Vector2(1.72, s * 0.065), Vector2(2.02, 0.0), Vector2(2.18, 0.0), Vector2(1.78, s * 0.135), Vector2(0.52, s * 0.15)], 0.04, edge_color, Vector3.ZERO, roll)
 	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
 
 ## Stanzhammer: Kopf mit zwei Schlagflächen, Kolben und drei Druckpatronen.
@@ -319,6 +368,88 @@ func _build_hammer() -> void:
 	heat = Kit.box(g, Vector3(0.62, 1.1, 0.64), Color.WHITE, c, 0.035, true)
 	heat.visible = false
 
+## Klingenaxt nach der Vorlage: langer Stiel, zwei schmale geschwungene Klingen, oben ein Dorn, unten ein kantiges Gewicht.
+func _build_axe() -> void:
+	var g: Node3D = gear[0]
+	var fire := element == "fire"
+	var plate := Color("3c4358") if fire else WHITE
+	var field := Color("b56a3c") if fire else BLUE
+	var roll := Vector3(0, 0, -PI / 2)
+	var l := Limb.new()
+	l.cyl(0.05, 0.05, 2.0, Kit.FRAME, Vector3(0, 0, 0.5), Vector3(PI / 2, 0, 0), 6)
+	l.plate(Vector2(0.2, 0.2), Vector2(0.1, 0.1), 0.26, field, Vector3(0, 0, -0.62), Vector3(PI / 2, 0, 0))
+	for z in [-0.16, 0.12]:
+		l.cyl(0.068, 0.068, 0.1, field, Vector3(0, 0, z), Vector3(PI / 2, 0, 0), 6)
+	l.prism([Vector2(1.45, -0.07), Vector2(1.98, 0.0), Vector2(1.45, 0.07)], 0.09, plate, Vector3.ZERO, roll)
+	l.box(Vector3(0.5, 0.12, 0.14), Kit.FRAME, Vector3(0, 0, 1.28))
+	l.box(Vector3(0.42, 0.1, 0.1), Kit.FRAME, Vector3(0, 0, 0.72))
+	var e := Limb.new()
+	for s in [-1.0, 1.0]:
+		l.prism([Vector2(1.66, s * 0.12), Vector2(1.5, s * 0.3), Vector2(1.1, s * 0.4), Vector2(0.66, s * 0.34), Vector2(0.3, s * 0.16), Vector2(0.62, s * 0.22), Vector2(1.08, s * 0.25), Vector2(1.38, s * 0.2)], 0.09, plate, Vector3.ZERO, roll)
+		l.prism([Vector2(1.36, s * 0.27), Vector2(1.1, s * 0.33), Vector2(0.74, s * 0.29), Vector2(1.08, s * 0.28)], 0.11, field, Vector3.ZERO, roll, false)
+		e.light_prism([Vector2(1.72, s * 0.1), Vector2(1.5, s * 0.3), Vector2(1.1, s * 0.4), Vector2(0.66, s * 0.34), Vector2(0.22, s * 0.14), Vector2(0.64, s * 0.42), Vector2(1.12, s * 0.52), Vector2(1.58, s * 0.38)], 0.045, edge_color, Vector3.ZERO, roll)
+	if fire:  # glühendes Kabel um den Stiel
+		for z in 6:
+			e.glow.cyl(0.075, 0.075, 0.035, Kit.FIRE, Vector3(0, 0, 0.28 + 0.07 * z), 8, Vector3(PI / 2 + 0.3, 0, 0))
+	l.commit(g, mats)
+	e.commit(g, {"solid": mats.solid, "ink": mats.ink, "glow": _edge()})
+
+# ---------------------------------------------------------------- Rüstung: Anbauten je Set
+
+func _trim_head(l: Limb) -> void:
+	match _set_of("head"):
+		"ram":  # Rammbügel über der Stirn und zwei kurze Hörner
+			l.box(Vector3(0.46, 0.09, 0.14), Kit.F10, Vector3(0, 0.37, 0.2), Vector3(-0.3, 0, 0))
+			for s in [-1.0, 1.0]:
+				l.cyl(0.07, 0.015, 0.3, Kit.CHROME, Vector3(s * 0.25, 0.4, 0.2), Vector3(0.9, 0, -s * 0.35), 6)
+		"wire":  # lange Ohrsicheln
+			for s in [-1.0, 1.0]:
+				l.prism([Vector2(0.14, 0.24), Vector2(-0.1, 0.34), Vector2(-0.5, 0.72), Vector2(-0.28, 0.3), Vector2(-0.06, 0.14)], 0.045, Kit.CHROME, Vector3(s * 0.24, 0, 0), Vector3(0, -s * 0.25, 0))
+				l.light(Vector3(0.03, 0.03, 0.26), Vector3(s * 0.265, 0.3, -0.12), Kit.FIRE, Vector3(0.5, 0, 0))
+		"scrap":  # Grubenlampe und Nackenschutz
+			l.cyl(0.085, 0.1, 0.1, Kit.FRAME, Vector3(0, 0.42, 0.14), Vector3(1.2, 0, 0), 8)
+			l.glow.cyl(0.07, 0.07, 0.03, Color("ffe9a8"), Vector3(0, 0.435, 0.195), 8, Vector3(1.2, 0, 0))
+			l.plate(Vector2(0.42, 0.08), Vector2(0.34, 0.08), 0.2, Color("7f8d8c"), Vector3(0, 0.1, -0.22), Vector3(0.3, 0, 0))
+
+func _trim_chest(l: Limb) -> void:
+	match _set_of("chest"):
+		"ram":  # schwere Schulterblöcke mit Warnstreifen, Kolben am Rücken
+			for s in [-1.0, 1.0]:
+				var tilt := Vector3(0, 0, -s * 0.22)
+				l.plate(Vector2(0.44, 0.52), Vector2(0.36, 0.42), 0.24, Color("8c95a6"), Vector3(s * 0.6, 0.66, 0), tilt)
+				l.solid.box(Vector3(0.46, 0.07, 0.53), Kit.F10, Vector3(s * 0.59, 0.6, 0), tilt)
+				l.cyl(0.06, 0.06, 0.4, Kit.CHROME, Vector3(s * 0.3, 0.52, -0.34), Vector3(0.5, 0, 0), 8)
+		"wire":  # Rückenstacheln und glühende Kabel vom Tornister zur Schulter
+			for s in [-1.0, 1.0]:
+				l.prism([Vector2(-0.1, 0.5), Vector2(-0.3, 0.62), Vector2(-0.62, 1.05), Vector2(-0.5, 0.56), Vector2(-0.3, 0.42)], 0.06, Kit.CHROME, Vector3(s * 0.2, 0, 0), Vector3(0, -s * 0.5, 0))
+				for k in 3:
+					l.glow.cyl(0.03, 0.03, 0.22, Kit.FIRE, Vector3(s * (0.24 + 0.12 * k), 0.66 - 0.03 * k * k, -0.2 + 0.06 * k), 6, Vector3(0.5, 0, s * (1.2 + 0.2 * k)))
+		"scrap":  # ungleiche Schulter aus einer Hüllenplatte, Werkzeugrolle
+			l.plate(Vector2(0.5, 0.56), Vector2(0.3, 0.4), 0.16, Color("7f8d8c"), Vector3(0.62, 0.66, 0), Vector3(0, 0.1, -0.35))
+			l.solid.box(Vector3(0.3, 0.05, 0.42), Kit.PLAYER, Vector3(0.66, 0.73, 0), Vector3(0, 0.1, -0.35))
+			l.cyl(0.11, 0.11, 0.56, Color("8a5a34"), Vector3(0, 0.62, -0.36), Vector3(0, 0, PI / 2), 9)
+
+func _trim_leg(l: Limb, side: float) -> void:
+	match _set_of("legs"):
+		"ram":
+			l.plate(Vector2(0.12, 0.42), Vector2(0.1, 0.32), 0.34, Color("8c95a6"), Vector3(side * 0.15, -0.14, 0), Vector3(0, 0, side * 0.12))
+			l.solid.box(Vector3(0.13, 0.06, 0.4), Kit.F10, Vector3(side * 0.17, -0.26, 0), Vector3(0, 0, side * 0.12))
+		"wire":
+			l.prism([Vector2(0.1, 0.05), Vector2(-0.3, 0.16), Vector2(-0.12, -0.24), Vector2(0.08, -0.2)], 0.05, Kit.CHROME, Vector3(side * 0.14, -0.1, 0))
+			l.light(Vector3(0.03, 0.2, 0.03), Vector3(side * 0.13, -0.16, 0.11), Kit.FIRE)
+		"scrap":
+			l.box(Vector3(0.1, 0.18, 0.2), Color("8a5a34"), Vector3(side * 0.15, -0.16, 0.02))
+
+func _trim_foot(l: Limb, side: float) -> void:
+	match _set_of("feet"):
+		"ram":
+			l.plate(Vector2(0.34, 0.54), Vector2(0.28, 0.36), 0.12, Color("8c95a6"), Vector3(0, -0.39, 0.07), Vector3.ZERO, Vector2(0, -0.05))
+			l.solid.box(Vector3(0.3, 0.07, 0.08), Kit.F10, Vector3(0, -0.38, 0.3))
+		"wire":
+			l.prism([Vector2(-0.1, -0.02), Vector2(-0.44, 0.2), Vector2(-0.26, -0.26), Vector2(-0.1, -0.3)], 0.05, Kit.CHROME, Vector3(side * 0.08, 0, 0))
+		"scrap":
+			l.box(Vector3(0.24, 0.12, 0.06), Color("7f8d8c"), Vector3(0, -0.14, 0.17), Vector3(-0.1, 0, 0.08))
+
 # ---------------------------------------------------------------- Bewegung
 
 ## Weiche Annäherung; Angriffe setzen k hoch und sind damit sofort da.
@@ -332,8 +463,8 @@ func _grip(i: int, up: float, w: float, side := 0.0) -> void:
 func animate(p: Player, delta: float) -> void:
 	var now := Time.get_ticks_msec() * 0.001
 	var breath := sin(now * 2.2)
-	var run: bool = p.moving and p.state in ["idle", "charge", "repair"]
-	var pace: float = {"idle": 1.0, "charge": 0.45, "repair": 0.45}.get(p.state, 1.0)
+	var run: bool = p.moving and p.state in ["idle", "charge", "block", "repair"]
+	var pace: float = {"idle": 1.0, "charge": 0.45, "block": 0.45, "repair": 0.45}.get(p.state, 1.0)
 	step = fmod(step + delta * p._speed() * 1.85 * pace, TAU) if run else 0.0
 	var swing := sin(step)
 	var w := 1.0 - exp(-16.0 * delta)
@@ -352,7 +483,7 @@ func animate(p: Player, delta: float) -> void:
 		stride = [swing * 0.85 * pace, -swing * 0.85 * pace]
 		bend = [0.25 + maxf(0.0, cos(step)) * 1.0 * pace, 0.25 + maxf(0.0, -cos(step)) * 1.0 * pace]
 
-	if p.state in ["attack", "charge", "dodge"]:
+	if p.state in ["attack", "charge", "block", "revenge", "dodge"]:
 		wear(false)
 	if p.sprinting:
 		lean = 0.5
@@ -373,6 +504,13 @@ func animate(p: Player, delta: float) -> void:
 					stride = [0.45 + 0.75 * deep, -0.6 - 0.6 * deep]
 					bend = [0.35 + 0.85 * deep, 0.55 - 0.2 * deep]
 					bob -= 0.24 * deep
+				"axe":
+					deep = 0.0
+					lean = _axe_pose(p, t, fast)
+					twist = torso.rotation.y
+					stride = [0.45 + 0.75 * deep, -0.6 - 0.6 * deep]
+					bend = [0.35 + 0.85 * deep, 0.55 - 0.2 * deep]
+					bob -= 0.22 * deep
 				"hammer":
 					lean = lerpf(-0.3, 0.5, t)
 					_hammer_pose(lerpf(2.1, -0.45, t), lerpf(-2.7, -0.85, t), fast)
@@ -383,6 +521,26 @@ func animate(p: Player, delta: float) -> void:
 			bend = [0.5, 0.5]
 			var shiver := sin(now * 70.0) * 0.012 * level
 			_hammer_pose(1.95 + shiver, -2.75 + shiver, w)
+		"block":  # Stiel quer vor dem Körper
+			lean = -0.1
+			stride = [stride[0] + 0.3, stride[1] - 0.35]
+			bend = [0.55, 0.6]
+			bob -= 0.1
+			_to(arm[0], Vector3(-1.25, 0.75, 0), fast)
+			_to(elbow[0], Vector3(-0.75, 0, 0), fast)
+			_to(arm[1], Vector3(-1.35, -0.25, 0.2), fast)
+			_to(elbow[1], Vector3(-0.5, 0, 0), fast)
+			_grip(0, 0.55, 1.0, 1.35)
+		"revenge":  # drehend vorwärts, Axt waagerecht ausgestreckt
+			rotation.y = -TAU * 1.9 * (Weapons.REVENGE.time - p.timer)
+			lean = 0.22
+			bob = 0.05 * sin(now * 20.0)
+			stride = [0.5, -0.45]
+			bend = [0.5, 0.8]
+			for i in 2:
+				_to(arm[i], Vector3(-1.4, -0.45 if i == 0 else -0.9, 0), fast)
+				_to(elbow[i], Vector3(-0.12, 0, 0), fast)
+			_grip(0, 0.03, 1.0)
 		"dodge":
 			var k := clampf(1.0 - p.timer / p.dodge.time, 0.0, 1.0)
 			match p.dodge.pose:
@@ -476,6 +634,33 @@ func _carry(p: Player, run: bool, w: float) -> void:
 		_grip(0, PI - 0.75, w, 0.0)
 	_to(arm[1], Vector3(sin(step) * 0.7 if run else 0.0, 0, 0.22), w)
 	_to(elbow[1], Vector3(-0.6 if run else -0.3, 0, 0), w)
+
+## Klingenaxt: immer beide Hände und der ganze Körper. t = 0 ausgeholt, 1 durchgezogen. Ergebnis: Neigung.
+func _axe_pose(p: Player, t: float, w: float) -> float:
+	var a: Dictionary = p.attack
+	var cut := smoothstep(0.1, 1.0, t)
+	var shiver := sin(Time.get_ticks_msec() * 0.07) * 0.02 * p.power if not p.attack_done else 0.0
+	match a.pose:
+		"over":  # hinter dem Rücken ausgeholt, über den Kopf nach unten
+			deep = 0.9 * cut
+			torso.rotation.y = lerpf(-0.35, 0.15, cut)
+			_hammer_pose(lerpf(2.5, -0.35, cut) + shiver, lerpf(-2.9, -0.8, cut), w)
+			return lerpf(-0.35 - 0.15 * p.power, 0.6, cut)
+		"upper":  # tief hinter dem Rücken, dicht am Körper vorbei nach oben
+			deep = lerpf(1.0, 0.3, cut)
+			torso.rotation.y = lerpf(-1.0, 0.45, cut)
+			_hammer_pose(lerpf(-2.3, 1.15, cut) + shiver, lerpf(0.35, -2.2, cut), w)
+			return lerpf(0.55, -0.25, cut)
+	# Drehschläge: einmal um die eigene Achse, die Axt flach.
+	var side := 1.0 if a.pose == "reap_r" else -1.0
+	deep = 0.35
+	rotation.y = TAU * smoothstep(0.15, 1.0, clampf(p.timer / (a.windup + 0.06), 0.0, 1.0)) * side
+	torso.rotation.y = lerpf(-0.7, 0.5, cut) * side
+	for i in 2:
+		_to(arm[i], Vector3(-1.35, -0.5 if i == 0 else -0.9, 0), w)
+		_to(elbow[i], Vector3(-0.15, 0, 0), w)
+	_grip(0, 0.06, 1.0)
+	return 0.25
 
 ## Schwert: leicht aus dem Handgelenk, schwer mit beiden Händen und dem ganzen Körper. Ergebnis: Neigung.
 func _sword_pose(p: Player, w: float) -> float:
@@ -662,6 +847,10 @@ func _glow(p: Player, now: float) -> void:
 		edge_mat.albedo_color = Color(tint.r * beat, tint.g * (1.0 + (beat - 1.0) * 0.3), tint.b * (1.0 + (beat - 1.0) * 0.3))
 		if not worn:
 			gear[0].scale = Vector3.ONE * (1.1 if p.stance else 1.0)
+		return
+	if weapon == "axe":
+		var hot := p.power if p.state == "attack" and not p.attack_done else (1.0 if p.state == "revenge" else 0.0)
+		edge_mat.albedo_color = Color.WHITE * (1.0 + 0.7 * hot + (0.3 * sin(now * 9.0) if p.skill_ready() else 0.0))
 		return
 	for i in 3:
 		cartridges[i].material_override.albedo_color = Kit.ENEMY if p.meter >= i + 1 else Kit.FRAME

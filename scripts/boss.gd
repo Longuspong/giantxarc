@@ -10,6 +10,7 @@ const FALL := 6.0         # so lange liegt er nach einer Unterbrechung
 const AIM_RANGE := 7.5    # bis hier dreht sich ein Schlag zu ihm
 const TEACH := 3          # so oft zeigt ein neuer Angriff noch seine Fläche
 const TOO_SOON := 0.4     # so lange nach Beginn des Aufladens zählt noch kein Schlag: nur gezieltes Unterbrechen
+const ALONE := 0.8          # so viel näher als alles andere steht ein Teil allein im Weg
 const TRACE := 3          # alle so viele Bilder folgen die Umrisse der Pose
 
 var id := "rammbock"
@@ -54,6 +55,10 @@ var rng := RandomNumberGenerator.new()
 
 var body: Node3D
 var core: MeshInstance3D
+var load_ := 0.0             # Belastung, siehe Damage.LOAD
+var load_limit := 1.0
+var burning := 0.0
+var burn_tick := 0.0
 var base_ring: MeshInstance3D   # türkis am Boden, nur solange man ihn unterbrechen kann
 var rig := {}              # bewegliche Glieder, siehe models.gd
 var spots := {}            # Teil -> leuchtende offene Stelle
@@ -77,6 +82,7 @@ func _ready() -> void:
 	size = def.size
 	radius = def.radius * size
 	max_hp = def.hp
+	load_limit = Damage.LOAD.fire * (2.0 if def.element == "fire" else 1.0)
 	hp = max_hp
 	scale = Vector3.ONE * size
 	roam_goal = position
@@ -260,14 +266,22 @@ func _score(place: String, type: String) -> float:
 		return 0.8  # Teile liegen außen, der Rumpf dahinter
 	return -1.0 if broken(place) else 0.0
 
-## Welche Stelle trifft dieser Schlag? "" = keine. Liegen mehrere gleich gut, zählt die Mitte des Schlags.
+## Welche Stelle trifft dieser Schlag? "" = keine. Die passende geht vor, außer ein Teil steht allein als Erstes
+## im Weg (Schwanz von hinten): Wer genau dorthin schlägt, trifft es mit jeder Waffe.
 func pick(from: Vector3, dir: Vector3, hit: Dictionary, type: String) -> String:
 	var best := ""
 	var best_d := INF
+	var first := ""
+	var gaps := [INF, INF]  # die beiden kleinsten Abstände
 	var at := _local(from)
 	var look := _local_dir(dir)
 	for place in shapes:
 		var gap := _gap(place, from, dir, hit)
+		if gap < gaps[0]:
+			gaps = [gap, gaps[0]]
+			first = place
+		elif gap < gaps[1]:
+			gaps[1] = gap
 		if gap > hit.reach:
 			continue
 		var d := gap + _score(place, type)
@@ -276,6 +290,9 @@ func pick(from: Vector3, dir: Vector3, hit: Dictionary, type: String) -> String:
 		if d < best_d:
 			best_d = d
 			best = place
+	if best != "" and first != best and first != "body" and gaps[1] - gaps[0] > ALONE and not hit.has("to"):
+		if shapes[first].polys.any(func(poly): return Outline.off_angle(poly, at, look) < 0.2):
+			return first
 	return best
 
 ## Alle Stellen, die ein Schlag überstreicht (Energiewelle).
@@ -334,7 +351,7 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	var open: bool = best == weak_spot() or (best != "body" and not intact)
 	var where := spot_of(best)
 	var element: String = parts[best].element if intact else def.element
-	var dealt := Damage.deal(hit.damage, hit.mix, "open" if open else ("part" if intact else "body"), parts[best].kind if intact else "", hit.element, element)
+	var dealt := Damage.deal(hit.damage, hit.mix, "open" if open else ("part" if intact else "body"), parts[best].kind if intact else "", hit.element, element, hit.get("share", Damage.SHARE))
 	var boost := 1.25 if state == "down" else 1.0
 	for t in dealt.by:
 		game.count(Damage.NAMES[t].to_lower(), dealt.by[t] * boost)
@@ -345,7 +362,7 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	if intact:
 		var p: Dictionary = parts[best]
 		var rip: Dictionary = hit.get("part", {})
-		p.hp -= Damage.deal(hit.damage, hit.mix, "part", p.kind, hit.element, element).part * rip.get(p.kind, 1.0) * rip.get("rip", 1.0)
+		p.hp -= Damage.deal(hit.damage, hit.mix, "part", p.kind, hit.element, element, hit.get("share", Damage.SHARE)).part * rip.get(p.kind, 1.0) * rip.get("rip", 1.0)
 		# Blass: Diese Schadensart taugt für dieses Teil kaum.
 		if not open and Damage.PART[p.kind][type] < 0.5:
 			color = color.lerp(Kit.STEEL, 0.6)
@@ -363,9 +380,40 @@ func take_hit(from: Vector3, dir: Vector3, hit: Dictionary) -> bool:
 	flash = 0.1
 	# Jeder Schlag macht ein wenig von allem; gezeigt wird nur die Art mit dem meisten Schaden.
 	game.popup(where + Vector3(rng.randf_range(-0.5, 0.5), 0, 0), ("%d!" if open or hit.crit else "%d") % maxf(1.0, dealt.by.values().max() * boost), color, 2 if hit.crit else (1 if open else 0))
+	if dealt.load > 0.0:
+		_heat_up(dealt.load * hit.get("load", 1.0) + hit.get("load_more", 0.0))
 	_add_stagger(push)
 	_check_life()
 	return true
+
+## Belastung: Ist das Konto voll, brennt er eine Weile.
+func _heat_up(amount: float) -> void:
+	if burning > 0.0 or def.has("practice"):
+		return
+	load_ += amount
+	if load_ < load_limit:
+		return
+	load_ = 0.0
+	load_limit *= Damage.LOAD_GROWTH
+	burning = Damage.BURN.time
+	game.count("brand")
+	game.popup(position + Vector3(0, 0.9, 0), "BRENNT", Kit.FIRE)
+	game.ring(position, radius + 1.5, Kit.FIRE)
+
+func _burn(delta: float) -> void:
+	if burning <= 0.0 or state == "dead":
+		return
+	burning = maxf(0.0, burning - delta)
+	var was := burn_tick
+	burn_tick += delta
+	var loss: float = max_hp * Damage.BURN.rate * (0.5 if def.element == "fire" else 1.0)
+	hp -= loss * delta
+	if floorf(was / 0.2) != floorf(burn_tick / 0.2):
+		game.burst(spot_of(shapes.keys()[rng.randi() % shapes.size()]) + Vector3(0, 1.2 * size, 0), Kit.FIRE, 2)
+	if floorf(was) != floorf(burn_tick):
+		game.count("brandschaden", loss)
+		game.popup(position, "%d" % loss, Kit.FIRE)
+	_check_life()
 
 func _break(part: String, silent := false) -> void:
 	parts[part].hp = 0.0
@@ -641,6 +689,9 @@ func _physics_process(delta: float) -> void:
 	if state == "dead":
 		return
 	flash = max(0.0, flash - delta)
+	_burn(delta)
+	if state == "dead":
+		return
 	_update_glow()
 	core.material_override.albedo_color = Color.WHITE if flash > 0.0 else (Kit.DANGER if overclock else Kit.ENEMY)
 	if game.over:
@@ -914,12 +965,17 @@ func _execute() -> void:
 			game.shake(0.5)
 			if to.length() < move.reach * size + Player.RADIUS:
 				_hurt(position)
+			elif player.just_left():
+				_near_miss(Kit.flat(player.dodge_from - position).length() < move.reach * size + Player.RADIUS)
 		"cone":
 			var back: bool = move.get("back", false)
 			var dir := -_forward() if back else _forward()
 			game.swing(position, dir, move.reach * size, move.arc, Kit.CHROME if back else Kit.DANGER)
+			var old := Kit.flat(player.dodge_from - position)
 			if to.length() < move.reach * size and dir.angle_to(to) < deg_to_rad(move.arc * 0.5):
 				_hurt(position)
+			elif player.just_left():
+				_near_miss(old.length() < move.reach * size and dir.angle_to(old) < deg_to_rad(move.arc * 0.5))
 			if repeats > 0:
 				repeats -= 1
 				fresh = false
@@ -998,6 +1054,10 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 	if not charge_hit and _touching(player.position) < Player.RADIUS + 0.1:
 		charge_hit = true
 		_hurt(position - _forward())
+	elif not charge_hit and player.just_left():
+		_near_miss(_touching(player.dodge_from) < Player.RADIUS)
+	if move.get("flames", false) and floorf(charge_left / 2.4) != floorf((charge_left + step) / 2.4):
+		Flame.light(game, position)
 	# Lockt man ihn in einen Pylon, betäubt er sich selbst.
 	if game.world.smash_pylon(position + _forward() * radius, room):
 		game.count("pylon")
@@ -1013,4 +1073,9 @@ func _run_active(delta: float, rate: float, player: Player) -> void:
 		timer = move.recover
 
 func _hurt(from: Vector3) -> void:
-	game.player.damage(roundf(move.damage * def.damage), from, move.log)
+	game.player.damage(roundf(move.damage * def.damage), from, move.log, move.get("burns", 0.0))
+
+## Knapp daneben: Wo man gerade weggewichen ist, hätte es getroffen.
+func _near_miss(would_hit: bool) -> void:
+	if would_hit:
+		game.player.slipped()

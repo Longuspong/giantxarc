@@ -23,8 +23,12 @@ var popup_side := 1.0
 var world: World
 var use_touch := false
 var using_pad := false
-var save := {"materials": {}, "credits": 30, "levels": {"blades": 0, "sword": 0, "hammer": 0},
-	"owned": [], "slots": {"blades": [], "sword": [], "hammer": []}, "found": [], "weapon": "blades", "visited": ["home"],
+var save := {"format": 2, "materials": {}, "credits": 30,
+	"levels": _per_weapon(0), "slots": _per_weapon([]),  # Stufe und Module je Waffe
+	"owned": [], "armor": {}, "found": [], "weapon": "blades", "visited": ["home"],
+	"pin": {},          # gemerktes Stück aus der Schmiede
+	"hints": [],        # schon gezeigte Erklärungen
+	"tutorial": false,  # Einführung am Prüfstand geschafft
 	"seen": {},  # wie oft ein Giant-Angriff schon gezeigt wurde, siehe Boss.TEACH
 	"settings": {"facing": false, "vibration": true, "shake": true, "areas": false, "outlines": false}}
 const SETTINGS := {
@@ -41,6 +45,7 @@ var rng := RandomNumberGenerator.new()
 var fps_timer := 0.0
 var home_button: Button
 var iris: Iris
+var lesson := 0             # Schritt der Einführung, siehe LESSONS
 var travelling := false
 var cam_focus := Vector3.ZERO
 var cam_boss := 0.0         # 0 = nur Spieler, 1 = Spieler und Giant im Bild
@@ -62,6 +67,7 @@ func _ready() -> void:
 	add_child(ui)
 	home_button = Button.new()
 	home_button.text = "WERKBANK" if use_touch else "WERKBANK (F)"
+	home_button.theme = Look.theme()
 	home_button.custom_minimum_size = Vector2(240, 70)
 	home_button.add_theme_font_size_override("font_size", 22)
 	home_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -203,9 +209,9 @@ func room_entered(r: Room) -> void:
 		_store_save()
 		GameLog.add("entdeckt", {"id": r.id})
 	show_title(r.data.name, "Neu entdeckt" if fresh else "")
-	if r.id == "home" and (player.hp < player.max_hp or player.repairs < 3):
+	if r.id == "home" and (player.hp < player.max_hp or player.repairs < 3 + player.stats.kits):
 		player.hp = player.max_hp
-		player.repairs = 3
+		player.repairs = 3 + player.stats.kits
 		popup(player.position, "Erholt", Kit.CHROME)
 
 func show_title(text: String, sub := "") -> void:
@@ -213,7 +219,7 @@ func show_title(text: String, sub := "") -> void:
 
 func critter_died(c: Critter) -> void:
 	world.critter_died(c)
-	gain("Schrott", 1)
+	gain("Schrott", 1 + player.stats.scavenge)
 	save.credits += 2
 	GameLog.add("sieg", {"gegner": "schrottling"})
 	order_event("critter", {})
@@ -281,11 +287,20 @@ func player_died() -> void:
 
 # ---------------------------------------------------------------- Zuhause
 
+static func _per_weapon(value) -> Dictionary:
+	var out := {}
+	for id in Items.WEAPONS:
+		out[id] = value.duplicate() if value is Array else value
+	return out
+
 func _equip() -> void:
-	player.weapon = save.weapon
+	player.item = save.weapon
+	player.weapon = Items.WEAPONS[save.weapon].class
+	player.look = save.armor
 	var mods: Array = save.slots[save.weapon]
-	player.stats = Items.stats(save.weapon, save.levels[save.weapon], mods, Items.active_combos(mods), save.owned)
+	player.stats = Items.stats(save.weapon, save.levels[save.weapon], mods, Items.active_combos(mods), save.armor.values())
 	player.max_hp = player.stats.hp
+	player.repairs = 3 + player.stats.kits
 
 ## Nach Umbauten die Spielfigur neu aufbauen (Waffe kann wechseln).
 func _refit() -> void:
@@ -304,6 +319,7 @@ func _refit() -> void:
 	player.position = pos
 	world.add_child(player)
 
+## Werkbank: Aufträge und der Weg in die Schmiede.
 func open_home() -> void:
 	if room.id != "home" or travelling:
 		return
@@ -311,64 +327,50 @@ func open_home() -> void:
 	if touch:
 		touch.release_all()
 		touch.visible = false
-	var stock := []
-	for k in save.materials:
-		if save.materials[k] > 0:
-			stock.append("%s ×%d" % [k, save.materials[k]])
-	var box := _panel("WERKBANK", "Credits %d · %s" % [save.credits, ", ".join(stock) if stock else "noch keine Teile"])
+	var box := _panel("WERKBANK", "%s, %s · %d Credits" % [Items.WEAPONS[save.weapon].name, Items.TIERS[save.levels[save.weapon]].name, save.credits])
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 24)
+	cols.add_theme_constant_override("separation", 28)
 	box.add_child(cols)
 	var left := VBoxContainer.new()
 	var right := VBoxContainer.new()
-	cols.add_child(left)
-	cols.add_child(right)
-	var w: String = save.weapon
-	var level: int = save.levels[w]
-	_label(left, "%s +%d · Module %d/%d" % [Weapons.DEFS[w].name, level, save.slots[w].size(), Items.SLOTS], 22)
-	var info := _label(left, Weapons.DEFS[w].desc, 15)
-	info.custom_minimum_size.x = 320
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var rack := HBoxContainer.new()
-	left.add_child(rack)
-	for id in Weapons.DEFS:
-		_button(rack, Weapons.DEFS[id].short, _pick_weapon.bind(id), 104).disabled = id == w
-	var up := _button(left, "Aufwerten (%d Schrott)" % Items.upgrade_cost(level).Schrott if level < Items.UPGRADE_MAX else "Maximal", _upgrade)
-	up.disabled = level >= Items.UPGRADE_MAX or not _can_pay(Items.upgrade_cost(level))
+	for c in [left, right]:
+		c.add_theme_constant_override("separation", 8)
+		cols.add_child(c)
+	_label(left, "Aufträge", 20)
 	for id in Orders.DEFS:
 		var o: Dictionary = Orders.DEFS[id]
 		var active: bool = order.get("id", "") == id
-		_button(left, "Auftrag läuft" if active else "Auftrag: %s (+%d)" % [o.name, o.credits], _accept_order.bind(id)).disabled = not order.is_empty()
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(560, 430)
-	right.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
-	for id in Items.RECIPES:
-		var r: Dictionary = Items.RECIPES[id]
-		var owned: bool = id in save.owned
-		var cost := ", ".join(r.cost.keys().map(func(k): return "%d %s" % [r.cost[k], k]))
-		_label(list, "%s · %s\n%s" % [r.name, r.desc, "gebaut" if owned else cost], 15)
-		var row := HBoxContainer.new()
-		list.add_child(row)
-		if not owned:
-			_button(row, "Bauen", _craft.bind(id), 160).disabled = not _can_pay(r.cost)
-			continue
-		if r.type == "module":
-			var on: bool = id in save.slots[w]
-			_button(row, "Ausbauen" if on else "Einbauen", _toggle.bind(id), 160).disabled = not on and save.slots[w].size() >= Items.SLOTS
-		_button(row, "Zerlegen (%d)" % Items.DISMANTLE_COST, _dismantle.bind(id), 200).disabled = save.credits < Items.DISMANTLE_COST
-	var names := Items.COMBOS.keys().map(func(c): return "%s: %s" % [Items.COMBOS[c].name, Items.COMBOS[c].desc] if c in save.found else "???")
-	var codex := _label(list, "Logbuch · Kombinationen\n" + "\n".join(names), 15)
-	codex.custom_minimum_size.x = 520
-	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var foot := HBoxContainer.new()
-	box.add_child(foot)
-	_button(foot, "Log kopieren", _copy_log, 190)
-	_button(foot, "Kombos und Farben", open_guide.bind(save.weapon, open_home), 230)
-	_button(foot, "Einstellungen", open_settings.bind(open_home), 190)
-	_button(foot, "Schließen", close_home, 260)
+		_button(left, "Läuft: %s" % Orders.text(order) if active else "%s  (+%d)" % [o.name, o.credits], _accept_order.bind(id), 460).disabled = not order.is_empty()
+	_label(right, "Ausrüstung", 20)
+	var forge := _button(right, "SCHMIEDE" if save.tutorial else "Schmiede: erst am Prüfstand üben", open_forge, 360)
+	forge.theme_type_variation = "Primary"
+	forge.disabled = not save.tutorial
+	forge.custom_minimum_size.y = 84
+	if not save.tutorial:
+		_button(right, "Einführung überspringen", _end_lessons.bind(true), 360)
+	_button(right, "Kombos und Farben", open_guide.bind(player.weapon, open_home), 360)
+	_button(right, "Einstellungen", open_settings.bind(open_home), 360)
+	_button(right, "Log kopieren", _copy_log, 360)
+	_button(right, "Schließen", close_home, 360)
+
+func open_forge() -> void:
+	if menu:
+		menu.queue_free()
+	var f := Forge.new()
+	f.game = self
+	menu = f
+	ui.add_child(f)
+	f.open_tab("weapons")
+
+func close_forge() -> void:
+	open_home()
+
+## Nach jedem Umbau das offene Menü neu zeichnen.
+func _refresh() -> void:
+	if menu is Forge:
+		menu.rebuild()
+	elif menu:
+		open_home()
 
 func close_home() -> void:
 	if menu:
@@ -378,29 +380,75 @@ func close_home() -> void:
 		touch.visible = true
 	over = false
 
-func _can_pay(cost: Dictionary) -> bool:
-	return cost.keys().all(func(k): return save.materials.get(k, 0) >= cost[k])
+func owns(id: String) -> bool:
+	return id in save.owned or (Items.WEAPONS.has(id) and not Items.WEAPONS[id].has("cost"))
+
+func stock(item: String) -> int:
+	return save.credits if item == "Credits" else save.materials.get(item, 0)
+
+func can_pay(cost: Dictionary) -> bool:
+	return cost.keys().all(func(k): return stock(k) >= cost[k])
 
 func _pay(cost: Dictionary, sign_: int) -> void:
 	for k in cost:
-		save.materials[k] = save.materials.get(k, 0) - cost[k] * sign_
+		if k == "Credits":
+			save.credits -= cost[k] * sign_
+		else:
+			save.materials[k] = save.materials.get(k, 0) - cost[k] * sign_
+
+## Waffe bauen oder eine Stufe höher schmieden.
+func forge_weapon(id: String) -> void:
+	_pay(Items.goal_cost({"tab": "weapons", "id": id}, save), 1)
+	if owns(id):
+		save.levels[id] += 1
+	else:
+		save.owned.append(id)
+		save.levels[id] = 1  # aus Giant-Teilen: gleich gehärtet
+		save.weapon = id
+	_forged("weapons", id, {"stufe": Items.TIERS[save.levels[id]].name})
+
+func forge_piece(id: String) -> void:
+	_pay(Items.piece(id).cost, 1)
+	save.owned.append(id)
+	save.armor[id.split("_")[1]] = id
+	_forged("armor", id, {})
 
 func _craft(id: String) -> void:
 	_pay(Items.RECIPES[id].cost, 1)
 	save.owned.append(id)
-	GameLog.add("gebaut", {"id": id})
-	_refit()
-	open_home()
+	_forged("modules", id, {})
 
+func _forged(tab: String, id: String, more: Dictionary) -> void:
+	GameLog.add("gebaut", {"id": id}.merged(more))
+	if save.pin == {"tab": tab, "id": id}:
+		save.pin = {}
+	vibrate(40)
+	_refit()
+	_refresh()
+
+func wear_piece(id: String) -> void:
+	var slot: String = id.split("_")[1]
+	if save.armor.get(slot, "") == id:
+		save.armor.erase(slot)
+	else:
+		save.armor[slot] = id
+	GameLog.add("ruestung", {"angelegt": save.armor.values()})
+	_refit()
+	_refresh()
+
+## Gibt alles zurück, kostet nur ein paar Credits.
 func _dismantle(id: String) -> void:
-	_pay(Items.RECIPES[id].cost, -1)
+	_pay(Items.RECIPES[id].cost if Items.RECIPES.has(id) else Items.piece(id).cost, -1)
 	save.credits -= Items.DISMANTLE_COST
 	save.owned.erase(id)
 	for w in save.slots:
 		save.slots[w].erase(id)
+	for slot in save.armor.keys():
+		if save.armor[slot] == id:
+			save.armor.erase(slot)
 	GameLog.add("zerlegt", {"id": id})
 	_refit()
-	open_home()
+	_refresh()
 
 func _toggle(id: String) -> void:
 	var slot: Array = save.slots[save.weapon]
@@ -410,20 +458,61 @@ func _toggle(id: String) -> void:
 		slot.append(id)
 	GameLog.add("module", {"waffe": save.weapon, "aktiv": slot})
 	_refit()
-	open_home()
+	_refresh()
 
 func _pick_weapon(id: String) -> void:
 	save.weapon = id
 	GameLog.add("waffe", {"waffe": save.weapon})
 	_refit()
-	open_home()
+	_refresh()
 
-func _upgrade() -> void:
-	_pay(Items.upgrade_cost(save.levels[save.weapon]), 1)
-	save.levels[save.weapon] += 1
-	GameLog.add("aufgewertet", {"waffe": save.weapon, "stufe": save.levels[save.weapon]})
-	_refit()
-	open_home()
+func pin_goal(goal: Dictionary) -> void:
+	save.pin = goal
+	_store_save()
+	_refresh()
+
+## Material aus einer Fundstelle.
+func found(item: String, count: int) -> void:
+	gain(item, count + player.stats.scavenge)
+	GameLog.add("fund", {"material": item})
+	order_event("find", {"item": item})
+
+# ---------------------------------------------------------------- Einführung
+
+## Am Prüfstand, nur bei neuem Spielstand: [Text, geschafft?].
+var LESSONS := [
+	["Lauf zum Prüfstand, dem Übungsgegner rechts oben", func(): return Kit.flat(player.position - _stand().position).length() < 4.5],
+	["SCHLAG halten: Das zieht die Waffe und führt die Kombo", func(): return player.hits >= 6],
+	["Ausweichen, der Knopf darüber: aus einem Treffer raus oder durch ihn hindurch", func(): return player.dodges >= 2],
+	["Lauf um ihn herum und schlag die gelbe Platte ◆ oder den Kabelarm ✂ ab", func(): return _stand().broken("plate") or _stand().broken("cable")],
+]
+
+func _stand() -> Boss:
+	return world.bosses.filter(func(b): return b.def.has("practice"))[0]
+
+func lesson_text() -> String:
+	return "" if save.tutorial or room.id != "home" else "%d/%d  %s" % [lesson + 1, LESSONS.size(), LESSONS[lesson][0]]
+
+func _teach() -> void:
+	if save.tutorial or room.id != "home" or over or not world.bosses.any(func(b): return b.def.has("practice")):
+		return
+	if LESSONS[lesson][1].call():
+		lesson += 1
+		vibrate(30)
+		if lesson >= LESSONS.size():
+			_end_lessons(false)
+
+func _end_lessons(skipped: bool) -> void:
+	lesson = 0
+	save.tutorial = true
+	GameLog.add("einfuehrung", {"uebersprungen": skipped})
+	for item in {"Legierung": 4, "Kristall": 3, "Schrott": 4}:
+		save.materials[item] = save.materials.get(item, 0) + {"Legierung": 4, "Kristall": 3, "Schrott": 4}[item]
+	_store_save()
+	if skipped:
+		_refresh()
+	else:
+		show_title("Schmiede offen", "An der Werkbank. Ein paar Vorräte liegen schon bereit")
 
 func _accept_order(id: String) -> void:
 	order = Orders.begin(id)
@@ -443,13 +532,8 @@ func _panel(title: String, text: String) -> VBoxContainer:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(menu)
 	ui.move_child(menu, -1)
+	menu.theme = Look.theme()
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("fdf8ef")
-	style.border_color = Kit.INK
-	style.set_border_width_all(3)
-	style.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", style)
 	menu.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -490,6 +574,9 @@ func _load_save() -> void:
 				save[k].merge(data[k], true)
 			else:
 				save[k] = data[k]
+		if not data.has("format"):
+			Items.convert(save)
+			save.tutorial = save.visited.size() > 1
 		for k in save.materials:
 			save.materials[k] = int(save.materials[k])
 		for k in save.levels:
@@ -516,7 +603,7 @@ func _pause_menu() -> void:
 	var box := _panel("PAUSE", "Die Jagd ist angehalten.")
 	_button(box, "Weiter", resume)
 	_button(box, "Log kopieren", func(): DisplayServer.clipboard_set(GameLog.export_text()))
-	_button(box, "Kombos und Farben", open_guide.bind(save.weapon, _pause_menu))
+	_button(box, "Kombos und Farben", open_guide.bind(player.weapon, _pause_menu))
 	_button(box, "Einstellungen", open_settings.bind(_pause_menu))
 	_button(box, "Heimkehren", travel_home)
 
@@ -529,6 +616,7 @@ var COLORS := [
 	[Kit.ENEMY, "Orange am Giant", "Offene Stelle, hier ist ein Teil ab."],
 	[Kit.PHASE, "Türkis am Giant", "Er lädt auf. Ring am Boden: jetzt unterbrechen! Auch im Sprung."],
 	[Kit.DANGER, "Rot am Boden", "Hier trifft gleich sein Angriff."],
+	[Kit.FIRE, "Feuerrot", "Feuer: Der Giant brennt, oder du. Ausweichen löscht."],
 	[Color.WHITE, "✂ oder ◆ über einem Teil", "Das trifft dein nächster Schlag."],
 ]
 
@@ -632,6 +720,7 @@ func _process(delta: float) -> void:
 		return
 	if not over:
 		_mark_targets()
+		_teach()
 		hunt_time += delta
 		world.update(delta, cam_focus)
 		title.time -= delta
@@ -704,6 +793,11 @@ func aim_direction(p: Player, type: String, reach: float, help := 40.0) -> Vecto
 			var d: float = to.length()
 			if d < Boss.AIM_RANGE and (best.is_empty() or d < best[0]) and (stick == Vector3.ZERO or stick.angle_to(to) < deg_to_rad(help + 15.0)):
 				best = [d, to.normalized()]
+		if best.is_empty() and not fighting():
+			for f in world.finds:
+				var to := Kit.flat(f.position - p.position)
+				if to.length() < 4.0 and (stick == Vector3.ZERO or stick.angle_to(to) < deg_to_rad(50)) and (best.is_empty() or to.length() < best[0]):
+					best = [to.length(), to.normalized()]
 		return stick if best.is_empty() else best[1]
 	var mouse := get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP, 1.0).intersects_ray(cam.project_ray_origin(mouse), cam.project_ray_normal(mouse))

@@ -34,6 +34,7 @@ var boss: Boss:
 				best = b
 		return best
 var critters: Array = []
+var finds: Array = []       # Fundstellen, je Ausflug neu
 var clock := 0.0
 var giants := {}            # id -> Stand; sie wandern auch, wenn niemand hinsieht
 var alpha := {}             # Stand des Alphas im Nest
@@ -68,6 +69,18 @@ func start_trip() -> void:
 		giants[id] = _new_giant(id)
 		_draw_tracks(id)
 	_place_nest(Rooms.NEST_SPOTS[game.rng.randi() % Rooms.NEST_SPOTS.size()])
+	for f in finds:
+		f.queue_free()
+	finds.clear()
+	for r in all_rooms():
+		for spot in r.find_spots:
+			var f := Find.new()
+			f.game = game
+			f.item = spot[1]
+			f.position = spot[0]
+			f.rotation.y = game.rng.randf() * TAU
+			add_child(f)
+			finds.append(f)
 
 func all_rooms() -> Array:
 	return rooms.values() + nest_rooms

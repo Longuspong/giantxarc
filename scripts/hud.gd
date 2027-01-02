@@ -47,12 +47,16 @@ func _draw() -> void:
 	var right := w - mg.y
 	_text(Vector2(bx + bw * 0.5, h - 40), game.room.data.name, 20, Kit.INK, true, true)
 	if b:
-		_plate(Rect2(bx - 14, 10, bw + 28, 78))
+		_plate(Rect2(bx - 14, 10, bw + 28, 94 if b.load_ > 0.0 or b.burning > 0.0 else 78))
 		var name_text: String = b.def.name + ("  [OVERCLOCK]" if b.overclock else "")
 		var name_color := Kit.DANGER if b.overclock else Kit.INK
 		_text(Vector2(bx + bw * 0.5, 34), name_text, 22, name_color, true)
 		_bar(Rect2(bx, 44, bw, 20), b.hp / b.max_hp, Kit.ENEMY)
 		_bar(Rect2(bx, 70, bw, 8), b.stagger / b.def.stagger, Kit.SHIELD)
+		if b.load_ > 0.0 or b.burning > 0.0:  # Belastung durch Feuer
+			_bar(Rect2(bx, 88, bw, 8), b.load_ / b.load_limit if b.burning <= 0.0 else b.burning / Damage.BURN.time, Kit.FIRE)
+	else:
+		_goal(Vector2(mg.x + 24, 232 if game.touch else 74))
 	if b:
 		# Verdeckte Teile tauchen erst auf, wenn man an sie herankommt.
 		var known: Array = b.parts.keys().filter(func(k): return not b.covered(k))
@@ -67,8 +71,13 @@ func _draw() -> void:
 		_practice_board(Vector2(bx, 10), bw)
 	_compass(Vector2(right - 62, 222))
 	_title(Vector2(w * 0.5, h * 0.3))
+	var lesson: String = game.lesson_text()
+	if lesson != "" and not game.over:
+		var lw := ThemeDB.fallback_font.get_string_size(lesson, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		_plate(Rect2(bx + bw * 0.5 - lw * 0.5 - 16, 96, lw + 32, 40))
+		_text(Vector2(bx + bw * 0.5, 123), lesson, 20, Kit.INK, true)
 	if not game.order.is_empty():
-		_text(Vector2(bx + bw * 0.5, 112), "Auftrag: " + Orders.text(game.order), 16, Kit.INK, true, true)
+		_text(Vector2(bx + bw * 0.5, 118), "Auftrag: " + Orders.text(game.order), 16, Kit.INK, true, true)
 
 	var t := int(game.hunt_time)
 	var top := h - 168.0
@@ -80,7 +89,7 @@ func _draw() -> void:
 	else:
 		_text(Vector2(20, 34), "%02d:%02d" % [t / 60, t % 60], 26, Kit.INK, false, true)
 	_plate(Rect2(12, top, 340, 108 if game.touch else 156))
-	_text(Vector2(24, top + 26), "MONARC · " + Weapons.DEFS[p.weapon].name, 18)
+	_text(Vector2(24, top + 26), "MONARC · " + Items.WEAPONS[p.item].name, 18)
 	_bar(Rect2(24, top + 36, 316, 20), p.hp / p.max_hp, Kit.PLAYER)
 	_bar(Rect2(24, top + 62, 316, 10), p.stamina / Player.MAX_STAMINA, Color("e0a100"))
 	_text(Vector2(24, top + 94), p.stance.name + " STANCE" if p.stance else Weapons.DEFS[p.weapon].meter_name, 14, Color("5a6480"))
@@ -102,6 +111,18 @@ func _draw() -> void:
 	var help_w := ThemeDB.fallback_font.get_string_size(help, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	_text(Vector2(w - 16 - help_w, h - 16), help, 14)
 
+## Gemerktes Stück aus der Schmiede: was noch fehlt. Nur außerhalb der Kämpfe.
+func _goal(at: Vector2) -> void:
+	var cost := Items.goal_cost(game.save.pin, game.save)
+	if cost.is_empty():
+		return
+	var ready: bool = game.can_pay(cost)
+	_text(at, Items.goal_name(game.save.pin) + (": bereit!" if ready else ""), 18, Kit.INK, false, true)
+	for item in cost:
+		if game.stock(item) < cost[item]:
+			at.y += 24
+			_text(at, "%d/%d  %s" % [game.stock(item), cost[item], item], 16, Kit.INK, false, true)
+
 ## Anzeige des Prüfstands: Schaden je Art und Sekunde, letzte Unterbrechung.
 func _practice_board(at: Vector2, bw: float) -> void:
 	for b in game.world.bosses:
@@ -109,7 +130,7 @@ func _practice_board(at: Vector2, bw: float) -> void:
 			continue
 		_plate(Rect2(at.x - 14, at.y, bw + 28, 78))
 		_text(at + Vector2(0, 24), "PRÜFSTAND", 16)
-		_text(at + Vector2(110, 24), b.verdict if b.verdict else {"blades": "Leuchtet der Ring: Er zählt als offen", "sword": "Leuchtet der Ring: schwer schlagen", "hammer": "Leuchtet der Ring: schwer schlagen"}[game.player.weapon], 16, Color("12806c"))
+		_text(at + Vector2(110, 24), b.verdict if b.verdict else {"blades": "Leuchtet der Ring: Er zählt als offen", "sword": "Leuchtet der Ring: schwer schlagen", "axe": "Block loslassen, kurz bevor es trifft: Konter", "hammer": "Leuchtet der Ring: schwer schlagen"}[game.player.weapon], 16, Color("12806c"))
 		var out: Dictionary = b.readout()
 		var x := at.x
 		for type in out:
@@ -121,7 +142,7 @@ func _practice_board(at: Vector2, bw: float) -> void:
 func _compass(c: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_circle(c, 44, Color(1.0, 0.988, 0.961, 0.88))
-	draw_arc(c, 44, 0, TAU, 9, Kit.INK, 2.0)
+	draw_arc(c, 44, 0, TAU, 48, Kit.INK, 2.0)
 	_text(c + Vector2(0, -24), "N", 16, Kit.DANGER, true)
 	var to: Vector2 = game.world.home_direction()
 	if to == Vector2.ZERO:

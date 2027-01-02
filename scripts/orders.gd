@@ -1,6 +1,6 @@
 class_name Orders
 ## Aufträge als Folge von Etappen. Eine Etappe zählt Ereignisse, deren Angaben zu "match" passen:
-##   kill {giant, alpha} · part {giant, alpha, part, item} · room {id} · critter {}
+##   kill {giant, alpha} · find {item} · part {giant, alpha, part, item} · room {id} · critter {}
 
 static var DEFS := {
 	"ram": {"name": "Erlege einen Rammbock", "credits": 60, "steps": [
@@ -8,6 +8,18 @@ static var DEFS := {
 	]},
 	"marder": {"name": "Erlege einen Drahtmarder", "credits": 70, "steps": [
 		{"text": "Erlege einen Drahtmarder", "event": "kill", "match": {"giant": "marder"}, "count": 1},
+	]},
+	"alpha": {"name": "Alpha im Nest", "credits": 120, "steps": [
+		{"text": "Finde das Nest und erlege den Alpha", "event": "kill", "match": {"alpha": true}, "count": 1},
+	]},
+	"saw": {"name": "Sägeblätter für die Station", "credits": 50, "steps": [
+		{"text": "Trenne dem Rammbock die Schwanzsäge ab", "event": "part", "match": {"item": "Sägeblatt"}, "count": 2},
+	]},
+	"sickles": {"name": "Sicheln sammeln", "credits": 50, "steps": [
+		{"text": "Trenne dem Drahtmarder Sicheln ab", "event": "part", "match": {"item": "Sichelklinge"}, "count": 3},
+	]},
+	"salvage": {"name": "Bergung", "credits": 40, "steps": [
+		{"text": "Räume Fundstellen ab", "event": "find", "match": {}, "count": 6},
 	]},
 }
 
