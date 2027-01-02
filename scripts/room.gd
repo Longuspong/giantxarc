@@ -25,10 +25,12 @@ var respawn_at := 0.0
 var _wobble := Vector3.ZERO
 var _phase := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
-var _solid := Kit.Batch.new()
+var _solid := Kit.Batch.new(true)
 var _ink := Kit.Batch.new()
 var _glow := Kit.Batch.new()
-var _floor := Kit.Batch.new()
+var _floor := Kit.Batch.new(true)
+var _shade := Kit.Batch.new()
+var _shades := 0
 var _poly := PackedVector2Array()
 
 static func to_world(v: Vector2) -> Vector3:
@@ -133,6 +135,7 @@ func build() -> void:
 	_scatter()
 	_build_ground()
 	_floor.commit(self, Kit.batch_mat("ground"))
+	_shade.commit(self, Kit.batch_mat("shadow"))
 	_solid.commit(self, Kit.batch_mat("toon"))
 	_ink.commit(self, Kit.batch_mat("ink"))
 	_glow.commit(self, Kit.batch_mat("glow"))
@@ -140,6 +143,7 @@ func build() -> void:
 	_ink = null
 	_glow = null
 	_floor = null
+	_shade = null
 
 func _place_things() -> void:
 	if data.has("mark"):
@@ -242,7 +246,7 @@ func _build_ground() -> void:
 	for p in _poly:
 		box = box.expand(p)
 	var inner := Geometry2D.offset_polygon(_poly, -0.9)
-	var step := 2.3
+	var step := 2.1
 	var row := 0
 	var y := box.position.y
 	while y < box.end.y:
@@ -256,29 +260,40 @@ func _build_ground() -> void:
 			x += step
 		y += step * 0.87
 		row += 1
+	# Je Punkt zwei Farben und wie viel von der zweiten; die Grenze dazwischen malt der Shader.
+	var first := []
+	var second := []
+	var weight := []
 	var patch := Color(data.patch)
-	var tris := Geometry2D.triangulate_delaunay(points)
-	for i in range(0, tris.size(), 3):
-		var a := points[tris[i]]
-		var b := points[tris[i + 1]]
-		var c := points[tris[i + 2]]
-		var mid := (a + b + c) / 3.0
-		if not Geometry2D.is_point_in_polygon(mid, _poly):
-			continue
-		# Farbe je Dreieck: Flecken in groben Stufen, dazu leichter Zufall.
-		var n: float = snappedf(clamp(noise.get_noise_2d(mid.x, mid.y) * 1.6 + 0.4, 0.0, 1.0), 0.34)
-		var color := ground.lerp(patch, n)
+	for p in points:
+		var one := ground
+		var two := patch
+		var w := Vector2(clampf(noise.get_noise_2d(p.x, p.y) * 1.6 + 0.4, 0.0, 1.0), 0.0)
 		for l in links:
 			# Ausgetretener Pfad von der Mitte zum Gang, im Gang Übergang zum Nachbarn.
 			var pts := half(l)
-			var near := nearest(pts, mid)
-			if near[2] < HALF_WIDTH + 1.5:
-				color = color.lerp(ground.lerp(other(l).ground, 0.5), smoothstep(0.1, 1.0, near[1]))
-			var trail := Geometry2D.get_closest_point_to_segment(mid, Vector2(center.x, center.z), pts[0])
-			if trail.distance_to(mid) < 1.7:
-				color = color.lerp(ground.lightened(0.22), 0.6)
-		color.v = clamp(color.v + _rng.randf_range(-0.022, 0.022), 0.0, 1.0)
-		_flat_tri(a, b, c, 0.0, color)
+			var near := nearest(pts, p)
+			if near[2] < HALF_WIDTH + 2.5:
+				var k: float = smoothstep(0.1, 1.0, near[1])
+				one = one.lerp(ground.lerp(other(l).ground, 0.5), k)
+				two = two.lerp(patch.lerp(Color(other(l).data.patch), 0.5), k)
+				w.x = lerpf(w.x, 0.4, k)
+			var trail := Geometry2D.get_closest_point_to_segment(p, Vector2(center.x, center.z), pts[0]).distance_to(p)
+			w.y = maxf(w.y, maxf(1.0 - trail / 3.6, 1.0 - near[2] / 4.2))
+		first.append(one)
+		second.append(Vector3(two.r, two.g, two.b))
+		weight.append(w)
+	var tris := Geometry2D.triangulate_delaunay(points)
+	for i in range(0, tris.size(), 3):
+		if not Geometry2D.is_point_in_polygon((points[tris[i]] + points[tris[i + 1]] + points[tris[i + 2]]) / 3.0, _poly):
+			continue
+		for k in 3:
+			var q: int = tris[i + k]
+			_floor.verts.append(Vector3(points[q].x, 0, points[q].y))
+			_floor.normals.append(Vector3.UP)
+			_floor.colors.append(first[q])
+			_floor.edges.append(second[q])
+			_floor.weights.append(weight[q])
 	# Abbruchkante nach unten.
 	var edge := ground.darkened(0.45)
 	for i in _poly.size():
@@ -289,11 +304,17 @@ func _build_ground() -> void:
 		var top_a := Vector3(a.x, 0, a.y)
 		var top_b := Vector3(b.x, 0, b.y)
 		var down := Vector3(0, -2.6, 0)
-		_floor.tri(top_a, top_b, top_b + down, normal, edge)
-		_floor.tri(top_a, top_b + down, top_a + down, normal, edge)
+		_plain(top_a, top_b, top_b + down, normal, edge)
+		_plain(top_a, top_b + down, top_a + down, normal, edge)
 
 func _flat_tri(a: Vector2, b: Vector2, c: Vector2, y: float, color: Color) -> void:
-	_floor.tri(Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), Vector3.UP, color)
+	_plain(Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), Vector3.UP, color)
+
+## Einfarbige Auflage in der Bodenschicht.
+func _plain(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
+	_floor.tri(a, b, c, normal, color)
+	for i in 3:
+		_floor.weights.append(Vector2(-1, 0))
 
 ## Flache Fläche auf dem Boden (Pfützen, Platten, Schatten), am Raumrand abgeschnitten.
 func _decal(shape: PackedVector2Array, color: Color, y: float) -> void:
@@ -302,11 +323,13 @@ func _decal(shape: PackedVector2Array, color: Color, y: float) -> void:
 		for i in range(0, idx.size(), 3):
 			_flat_tri(piece[idx[i]], piece[idx[i + 1]], piece[idx[i + 2]], y, color)
 
-func _blob(pos: Vector3, r: float, color: Color, y: float, sides := 9) -> void:
+func _blob(pos: Vector3, r: float, color: Color, y: float) -> void:
 	var shape := PackedVector2Array()
-	for i in sides:
-		var a := TAU * i / sides
-		shape.append(Vector2(pos.x, pos.z) + Vector2(sin(a), cos(a)) * r * _rng.randf_range(0.8, 1.15))
+	var wave := [_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU]
+	for i in 36:
+		var a := TAU * i / 36.0
+		var bump: float = 1.0 + 0.10 * sin(a * 2.0 + wave[0]) + 0.06 * sin(a * 3.0 + wave[1]) + 0.03 * sin(a * 7.0 + wave[2])
+		shape.append(Vector2(pos.x, pos.z) + Vector2(sin(a), cos(a)) * r * bump)
 	_decal(shape, color, y)
 
 # ---------------------------------------------------------------- Bauteile (Form + Umriss + Schatten)
@@ -318,8 +341,15 @@ func _shadow(points: Array) -> void:
 		flat.append(Vector2(q.x, q.z))
 	var hull := Geometry2D.convex_hull(flat)
 	hull.remove_at(hull.size() - 1)
-	if hull.size() >= 3:
-		_decal(hull, ground.darkened(0.24), 0.012)
+	if hull.size() < 3:
+		return
+	_shades += 1
+	for piece in Geometry2D.intersect_polygons(hull, _poly):
+		var idx := Geometry2D.triangulate_polygon(piece)
+		for i in idx:
+			_shade.verts.append(Vector3(piece[i].x, 0.035 - _shades * 0.00004, piece[i].y))
+			_shade.normals.append(Vector3.UP)
+			_shade.colors.append(Color.WHITE)
 
 func _box(size: Vector3, color: Color, pos: Vector3, rot := Vector3.ZERO, shadow := true) -> void:
 	_solid.box(size, color, pos, rot)
@@ -339,11 +369,86 @@ func _cyl(bottom: float, top: float, height: float, color: Color, pos: Vector3, 
 	if shadow:
 		var basis_ := Basis.from_euler(rot)
 		var ring := []
-		for i in 6:
-			var d := Vector3(sin(TAU * i / 6.0), 0, cos(TAU * i / 6.0))
+		for i in 12:
+			var d := Vector3(sin(TAU * i / 12.0), 0, cos(TAU * i / 12.0))
 			ring.append(pos + basis_ * (d * bottom + Vector3(0, -height * 0.5, 0)))
 			ring.append(pos + basis_ * (d * top + Vector3(0, height * 0.5, 0)))
 		_shadow(ring)
+
+## Fels: wie ein Kegelstumpf, aber unregelmäßig.
+func _rock(bottom: float, top: float, height: float, color: Color, pos: Vector3, rot := Vector3.ZERO, shadow := true) -> void:
+	var kind := _rng.randi() % 5
+	_solid.rock(bottom, top, height, color, pos, rot, kind)
+	_ink.rock(bottom + 0.07, top + 0.07, height + 0.13, Kit.INK, pos, rot, kind)
+	if shadow:
+		var basis_ := Basis.from_euler(rot)
+		var ring := []
+		for i in 10:
+			var d := Vector3(sin(TAU * i / 10.0), 0, cos(TAU * i / 10.0))
+			ring.append(pos + basis_ * (d * bottom + Vector3(0, -height * 0.5, 0)))
+			ring.append(pos + basis_ * (d * top * 0.8 + Vector3(0, height * 0.46, 0)))
+		_shadow(ring)
+
+func _leaf_ball(r: Vector3, color: Color, pos: Vector3) -> void:
+	var kind := _rng.randi() % 4
+	_solid.ball(r, color, pos, kind)
+	_ink.ball(r + Vector3.ONE * 0.07, Kit.INK, pos, kind)
+	var ring := []
+	for i in 12:
+		var d := Vector3(sin(TAU * i / 12.0) * r.x, 0, cos(TAU * i / 12.0) * r.z)
+		ring.append(pos + d)
+		ring.append(pos + d * 0.7 + Vector3(0, r.y * 0.7, 0))
+	_shadow(ring)
+
+## Frachtcontainer: Wellblech, Eckpfosten, Türriegel, ab und zu ein Streifen.
+func _container(size: Vector3, color: Color, pos: Vector3, rot: Vector3) -> void:
+	_box(size, color, pos, rot)
+	var b := Basis.from_euler(rot)
+	var dark := color.darkened(0.28)
+	var h := size * 0.5
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			_solid.slab(Vector3(0.16, size.y + 0.08, 0.16), dark, pos + b * Vector3(x * (h.x - 0.04), 0, z * (h.z - 0.04)), rot)
+	for z in [-1.0, 1.0]:
+		for y in [-1.0, 1.0]:
+			_solid.slab(Vector3(size.x, 0.14, 0.14), dark, pos + b * Vector3(0, y * (h.y - 0.05), z * (h.z - 0.03)), rot)
+		var ribs := int(size.x / 0.42)
+		for i in range(1, ribs):
+			_solid.slab(Vector3(0.16, size.y - 0.3, 0.08), color.lightened(0.06), pos + b * Vector3(-h.x + size.x * i / ribs, 0, z * (h.z + 0.01)), rot)
+	for x in [-1.0, 1.0]:
+		_solid.slab(Vector3(0.06, size.y - 0.3, 0.07), dark, pos + b * Vector3(x * (h.x + 0.02), 0, 0), rot)
+		for z in [-0.45, 0.45]:
+			_solid.slab(Vector3(0.06, size.y - 0.35, 0.06), Kit.CHROME, pos + b * Vector3(x * (h.x + 0.06), 0, z * size.z * 0.5), rot)
+	for i in 3:
+		_solid.slab(Vector3(0.1, 0.05, size.z - 0.35), color.lightened(0.05), pos + b * Vector3(-h.x + size.x * (i + 1) / 4.0, h.y + 0.01, 0), rot)
+
+## Reifen mit Felge, liegend oder gekippt.
+func _tire(r: float, pos: Vector3, rot := Vector3.ZERO) -> void:
+	_cyl(r, r, 0.42, Color("39404f"), pos, 9, rot)
+	var up := Basis.from_euler(rot) * Vector3.UP
+	_solid.cyl(r * 0.62, r * 0.56, 0.06, Color("2a3040"), pos + up * 0.22, 9, rot)
+	_solid.cyl(r * 0.3, r * 0.3, 0.1, Kit.STEEL, pos + up * 0.24, 9, rot)
+
+## Grasbüschel: gebogene Halme, die im Wind wiegen (Alpha = wie fest ein Punkt steht).
+func _tuft(p: Vector3, color: Color, size := 1.0) -> void:
+	for k in 6:
+		var a := TAU * k / 6.0 + _rng.randf()
+		var d := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(d.z, 0, -d.x) * 0.045 * size
+		var h := _rng.randf_range(0.3, 0.62) * size
+		var foot := p + d * 0.08 * size
+		var bend := foot + d * 0.10 * size + Vector3(0, h * 0.6, 0)
+		var tip := foot + d * 0.26 * size + Vector3(0, h, 0)
+		var low := color.darkened(0.22)
+		var high := color.lightened(_rng.randf_range(0.05, 0.25))
+		for t in [[foot - side, foot + side, bend + side * 0.7, 1.0, 1.0, 0.7], [foot - side, bend + side * 0.7, bend - side * 0.7, 1.0, 0.7, 0.7], [bend - side * 0.7, bend + side * 0.7, tip, 0.7, 0.7, 0.2]]:
+			for turn in [[0, 1, 2], [0, 2, 1]]:
+				for i in turn:
+					var free: float = t[3 + i]
+					_solid.verts.append(t[i])
+					_solid.normals.append(Vector3(0, 0.9, 0.44))
+					_solid.colors.append(Color(low.lerp(high, 1.0 - free), free))
+					_solid.edges.append(Kit.Batch.FAR)
 
 func _light(size: Vector3, pos: Vector3, color := glow, rot := Vector3.ZERO) -> void:
 	_glow.box(size, color, pos, rot)
@@ -378,26 +483,26 @@ func _wall(p: Vector3, yaw: float, up: float) -> void:
 		"scrap":
 			if _rng.randf() < 0.55:
 				var c: Color = _pick([Kit.STEEL, Color("b5652f"), Kit.F10, Kit.FRAME, Color("7c8f94")])
-				_box(Vector3(2.7, 1.1 + h * 0.35, 1.7), c, p + Vector3(0, 0.45 + h * 0.17, 0), Vector3(0, yaw + tilt * 2.0, 0))
+				_container(Vector3(2.7, 1.1 + h * 0.35, 1.7), c, p + Vector3(0, 0.45 + h * 0.17, 0), Vector3(0, yaw + tilt * 2.0, 0))
 				if up > 0.5 and _rng.randf() < 0.6:
-					_box(Vector3(2.5, 1.3, 1.6), _pick([Kit.STEEL, Color("b5652f"), Color("d6c9a8")]), p + Vector3(0, 1.8 + h * 0.34, 0), Vector3(0, yaw + tilt * 5.0, 0))
+					_container(Vector3(2.5, 1.3, 1.6), _pick([Kit.STEEL, Color("b5652f"), Color("d6c9a8")]), p + Vector3(0, 1.8 + h * 0.34, 0), Vector3(0, yaw + tilt * 5.0, 0))
 			elif _rng.randf() < 0.5:
 				for k in 3:
-					_cyl(0.8, 0.8, 0.4, Kit.FRAME, p + Vector3(tilt, 0.2 + k * 0.42, 0), 9)
+					_tire(0.8, p + Vector3(tilt * (k + 1), 0.2 + k * 0.42, 0))
 			else:
 				_box(Vector3(1.6, h, 0.35), Color("a87a52"), p + Vector3(0, h * 0.4, 0), Vector3(tilt * 3.0, yaw, tilt * 3.0))
 		"grove":
 			if up > 0.3:
 				_tree(p, h * 1.7 + 0.8, _pick([Color("5f8f5a"), Color("4f7d58"), Color("79a055")]))
 			else:
-				_cyl(1.1, 0.3, 0.9, _pick([Color("79a055"), Color("5f8f5a")]), p + Vector3(0, 0.35, 0), 6)
+				_leaf_ball(Vector3(1.15, 0.7, 1.15), _pick([Color("79a055"), Color("5f8f5a")]), p + Vector3(0, 0.35, 0))
 		"basin":
 			_cyl(0.55, 0.55, 2.7, _pick([Kit.CHROME, Color("7fa8ad")]), p + Vector3(0, 0.6, 0), 8, Vector3(0, yaw, PI / 2))
 			_cyl(0.72, 0.72, 0.3, Kit.FRAME, p + Vector3(0, 0.6, 0), 8, Vector3(0, yaw, PI / 2), false)
 			if up > 0.5 and _rng.randf() < 0.45:
 				_cyl(1.1, 1.1, h * 1.3, Kit.CHROME, p + Vector3(sin(yaw), 0, cos(yaw)) * 1.6 + Vector3(0, h * 0.65, 0), 9)
 		"crater":
-			_cyl(_rng.randf_range(1.1, 1.7), _rng.randf_range(0.2, 0.7), h * 1.2 + 0.4, _pick([Color("8f6a58"), Color("7a5548"), Color("a27a66")]), p + Vector3(0, h * 0.5, 0), 5, Vector3(tilt * 2.0, yaw, tilt * 2.0))
+			_rock(_rng.randf_range(1.2, 1.8), _rng.randf_range(0.4, 0.9), h * 1.2 + 0.4, _pick([Color("8f6a58"), Color("7a5548"), Color("a27a66")]), p + Vector3(0, h * 0.5, 0), Vector3(tilt * 2.0, yaw, tilt * 2.0))
 			if _rng.randf() < 0.18:
 				_light(Vector3(0.12, 0.5, 0.12), p - Vector3(sin(yaw), 0, cos(yaw)) * 1.2 + Vector3(0, 0.35, 0), glow, Vector3(tilt, yaw, 0.3))
 		"pipes":
@@ -414,12 +519,28 @@ func _wall(p: Vector3, yaw: float, up: float) -> void:
 			if _rng.randf() < 0.4:
 				_crystal(p, h * 1.1 + 0.5, yaw)
 			else:
-				_cyl(1.5, 0.6, h * 1.3 + 0.5, _pick([Color("4e445c"), Color("5d5270")]), p + Vector3(0, h * 0.55, 0), 6, Vector3(tilt * 2.0, yaw, tilt))
+				_rock(1.6, 0.8, h * 1.3 + 0.5, _pick([Color("4e445c"), Color("5d5270")]), p + Vector3(0, h * 0.55, 0), Vector3(tilt * 2.0, yaw, tilt))
 
+## Nadelbaum aus gezackten Kränzen; zuhause runde Laubbäume.
 func _tree(p: Vector3, h: float, leaf: Color) -> void:
-	_cyl(0.22, 0.16, h * 0.5, Color("7a5f48"), p + Vector3(0, h * 0.25, 0), 5)
-	_cyl(1.15, 0.45, h * 0.42, leaf, p + Vector3(0, h * 0.55, 0), 6)
-	_cyl(0.8, 0.05, h * 0.45, leaf.lightened(0.12), p + Vector3(0, h * 0.9, 0), 6, Vector3.ZERO, false)
+	if data.biome == "home":
+		_cyl(0.2, 0.14, h * 0.6, Color("7a5f48"), p + Vector3(0, h * 0.3, 0), 7)
+		_leaf_ball(Vector3(1.05, 0.85, 1.05) * h * 0.34, leaf, p + Vector3(0, h * 0.72, 0))
+		_leaf_ball(Vector3(0.75, 0.62, 0.75) * h * 0.34, leaf.lightened(0.07), p + Vector3(h * 0.17, h * 0.98, h * 0.06))
+		_leaf_ball(Vector3(0.62, 0.5, 0.62) * h * 0.34, leaf.lightened(0.03), p + Vector3(-h * 0.2, h * 0.88, h * 0.12))
+		return
+	_cyl(0.24, 0.15, h * 0.5, Color("7a5f48"), p + Vector3(0, h * 0.25, 0), 7)
+	var yaw := _rng.randf() * TAU
+	for k in 4:
+		var r := (1.28 - k * 0.27) * (0.8 + h * 0.07)
+		var tall := h * (0.36 - k * 0.02)
+		var at := p + Vector3(0, h * (0.42 + k * 0.19), 0)
+		_solid.fir(r, tall, leaf.lightened(0.045 * k), at, yaw + k * 0.9)
+		_ink.fir(r + 0.08, tall + 0.14, Kit.INK, at, yaw + k * 0.9)
+	var cone := [p + Vector3(0, h * 1.15, 0)]
+	for i in 12:
+		cone.append(p + Vector3(sin(TAU * i / 12.0), 0, cos(TAU * i / 12.0)) * (0.95 + h * 0.06) + Vector3(0, h * 0.3, 0))
+	_shadow(cone)
 
 func _crystal(p: Vector3, h: float, yaw: float) -> void:
 	for k in 3:
@@ -463,12 +584,12 @@ func _wall_low(p: Vector3, yaw: float) -> void:
 		"home":
 			_box(Vector3(0.16, 0.7, 2.0), Color("f3ecdf"), p + Vector3(0, 0.4, 0), Vector3(0, yaw, 0))
 		"grove":
-			_cyl(0.9, 0.3, h * 1.2, _pick([Color("79a055"), Color("5f8f5a")]), p + Vector3(0, h * 0.4, 0), 6)
+			_leaf_ball(Vector3(0.95, 0.55 + h * 0.2, 0.95), _pick([Color("79a055"), Color("5f8f5a")]), p + Vector3(0, h * 0.35, 0))
 		"basin", "pipes":
 			_cyl(0.42, 0.42, 2.3, _pick([Kit.STEEL, Color("7fa8ad") if data.biome == "basin" else Color("a87a52")]), p + Vector3(0, 0.45, 0), 8, Vector3(PI / 2, yaw, 0))
 		"crater", "nest":
 			var c := Color("7a5548") if data.biome == "crater" else Color("4e445c")
-			_cyl(1.0, 0.45, h * 1.5, c.lightened(_rng.randf() * 0.12), p + Vector3(0, h * 0.55, 0), 5, Vector3(0, _rng.randf() * TAU, 0))
+			_rock(1.05, 0.6, h * 1.5, c.lightened(_rng.randf() * 0.12), p + Vector3(0, h * 0.55, 0), Vector3(0, _rng.randf() * TAU, 0))
 		_:
 			_box(Vector3(1.0, h, 1.9), _pick([Kit.STEEL, Kit.FRAME, Color("a87a52")]), p + Vector3(0, h * 0.45, 0), Vector3(0, yaw + _rng.randf_range(-0.2, 0.2), 0))
 
@@ -496,11 +617,11 @@ func _scatter() -> void:
 			for k in 4:
 				var p := clamp_in(center + Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * radius * 0.7, 4.0)
 				var r := _rng.randf_range(2.2, 4.0)
-				_blob(p, r + 0.35, Color("5f8f98"), 0.006, 10)
-				_blob(p, r, Color("7cc4cc"), 0.009, 10)
+				_blob(p, r + 0.35, Color("5f8f98"), 0.006)
+				_blob(p, r, Color("7cc4cc"), 0.009)
 		"crater":
 			for k in 3:
-				_blob(center, radius * (0.42 - k * 0.11), ground.darkened(0.1 + k * 0.09), 0.004 + k * 0.002, 14)
+				_blob(center, radius * (0.42 - k * 0.11), ground.darkened(0.1 + k * 0.09), 0.004 + k * 0.002)
 	for i in int(radius * radius * 0.14):
 		var d := Vector3(0, 0, 1).rotated(Vector3.UP, _rng.randf() * TAU)
 		var p := center + d * sqrt(_rng.randf()) * (rim(d) - 0.8)
@@ -514,28 +635,46 @@ func _obstacle(p: Vector3, r: float) -> void:
 		"home":
 			_box(Vector3(1.5, 1.0, 1.2) * (r / 1.4), Kit.F10, p + Vector3(0, 0.5 * r / 1.4, 0), Vector3(0, yaw, 0))
 			_box(Vector3(0.9, 0.7, 0.9), Kit.STEEL, p + Vector3(0.2, r * 0.71 + 0.35, 0), Vector3(0, yaw + 0.5, 0))
+			_solid.box(Vector3(1.56, 0.16, 1.26) * (r / 1.4), Kit.FRAME, p + Vector3(0, 0.3, 0), Vector3(0, yaw, 0))
+			_solid.box(Vector3(0.3, 0.12, 0.94), Kit.PLAYER, p + Vector3(0.2, r * 0.71 + 0.4, 0), Vector3(0, yaw + 0.5, 0))
 		"scrap":
-			_box(Vector3(r * 1.7, 1.5, r * 1.1), _pick([Color("b5652f"), Color("7c8f94")]), p + Vector3(0, 0.75, 0), Vector3(0, yaw, 0))
-			_box(Vector3(r * 0.9, 0.9, r * 0.9), Kit.FRAME, p + Vector3(0.2, 1.9, 0), Vector3(0.1, yaw + 0.7, 0.08))
+			# Ausgeschlachteter Container mit Schrott obendrauf.
+			_container(Vector3(r * 1.7, 1.5, r * 1.1), _pick([Color("b5652f"), Color("7c8f94")]), p + Vector3(0, 0.75, 0), Vector3(0, yaw, 0))
+			_tire(r * 0.36, p + Vector3(r * 0.45, 1.72, 0).rotated(Vector3.UP, yaw), Vector3(0.12, yaw, 0.05))
+			_box(Vector3(r * 0.7, 0.55, r * 0.6), Kit.FRAME, p + Vector3(-r * 0.35, 1.78, 0).rotated(Vector3.UP, yaw), Vector3(0.1, yaw + 0.5, 0.08))
+			_cyl(0.1, 0.1, r * 1.5, Color("b56a3c"), p + Vector3(-r * 0.1, 2.1, 0.1).rotated(Vector3.UP, yaw), 7, Vector3(0.2, yaw + 0.9, PI / 2 - 0.15))
 		"grove":
-			_cyl(r, r * 0.6, 1.3, Color("8a9180"), p + Vector3(0, 0.6, 0), 7, Vector3(0, yaw, 0))
+			_rock(r * 1.05, r * 0.75, 1.3, Color("8a9180"), p + Vector3(0, 0.55, 0), Vector3(0, yaw, 0))
 			_tree(p + Vector3(0, 0.9, 0), 3.6, Color("5f8f5a"))
 		"basin":
 			_cyl(r, r, 2.2, Kit.CHROME, p + Vector3(0, 1.1, 0), 10)
 			_cyl(r + 0.05, r + 0.05, 0.35, Color("29b6d8"), p + Vector3(0, 1.5, 0), 10, Vector3.ZERO, false)
-			_cyl(r * 0.5, r * 0.4, 0.5, Kit.FRAME, p + Vector3(0, 2.4, 0), 8, Vector3.ZERO, false)
+			_cyl(r * 0.96, r * 0.5, 0.35, Kit.CHROME, p + Vector3(0, 2.36, 0), 10, Vector3.ZERO, false)
+			_cyl(r * 0.34, r * 0.3, 0.4, Kit.FRAME, p + Vector3(0, 2.65, 0), 8, Vector3.ZERO, false)
+			_solid.cyl(r + 0.08, r + 0.08, 0.12, Kit.STEEL, p + Vector3(0, 0.3, 0), 10)
+			for k in 4:
+				_solid.box(Vector3(0.12, 2.1, 0.12), Kit.STEEL, p + Vector3(r + 0.02, 1.05, 0).rotated(Vector3.UP, yaw + k * PI / 2), Vector3(0, yaw + k * PI / 2, 0))
 		"crater":
-			_cyl(r, r * 0.25, 2.6 * r / 1.4, Color("8f6a58"), p + Vector3(0, 1.2, 0), 5, Vector3(0.12, yaw, 0.08))
-			_cyl(r * 0.6, r * 0.15, 1.5, Color("a27a66"), p + Vector3(r * 0.5, 0.7, 0.3), 5, Vector3(-0.2, yaw, -0.15))
+			_rock(r, r * 0.5, 2.6 * r / 1.4, Color("8f6a58"), p + Vector3(0, 1.1, 0), Vector3(0.12, yaw, 0.08))
+			_rock(r * 0.65, r * 0.35, 1.5, Color("a27a66"), p + Vector3(r * 0.6, 0.6, 0.3), Vector3(-0.2, yaw, -0.15))
 		"pipes":
 			_cyl(r * 0.75, r * 0.75, 2.4, Color("a87a52"), p + Vector3(0, 1.2, 0), 9)
 			_cyl(r * 0.95, r * 0.95, 0.3, Kit.FRAME, p + Vector3(0, 0.5, 0), 9, Vector3.ZERO, false)
-			_cyl(0.6, 0.6, 0.14, Kit.DANGER, p + Vector3(0, 2.6, 0), 8, Vector3.ZERO, false)
+			_cyl(r * 0.84, r * 0.84, 0.22, Color("8f6643"), p + Vector3(0, 2.3, 0), 9, Vector3.ZERO, false)
+			# Handrad und Anzeige
+			_cyl(0.09, 0.09, 0.5, Kit.STEEL, p + Vector3(0, 2.6, 0), 7, Vector3.ZERO, false)
+			_cyl(0.52, 0.52, 0.1, Kit.DANGER, p + Vector3(0, 2.86, 0), 8, Vector3.ZERO, false)
+			_solid.cyl(0.36, 0.36, 0.04, Color("8a2f2f"), p + Vector3(0, 2.92, 0), 8)
+			_solid.cyl(0.24, 0.24, 0.1, Kit.CHROME, p + Vector3(0, 1.5, r * 0.75).rotated(Vector3.UP, PI / 4), 8, Vector3(PI / 2, PI / 4, 0))
+			for k in 8:
+				_solid.cyl(0.07, 0.07, 0.1, Kit.STEEL, p + Vector3(r * 0.86, 0.68, 0).rotated(Vector3.UP, k * PI / 4), 6)
 		"wreck":
 			_cyl(r * 0.8, r * 0.55, r * 1.9, Kit.STEEL, p + Vector3(0, r * 0.7, 0), 9, Vector3(PI / 2, yaw, 0))
-			_glow.cyl(r * 0.5, r * 0.5, r * 1.96, Kit.SHIELD, p + Vector3(0, r * 0.7, 0), 9, Vector3(PI / 2, yaw, 0))
+			_glow.cyl(r * 0.42, r * 0.42, r * 1.96, Kit.SHIELD, p + Vector3(0, r * 0.7, 0), 9, Vector3(PI / 2, yaw, 0))
+			for k in 3:
+				_solid.cyl(r * (0.84 - k * 0.07), r * (0.84 - k * 0.07), 0.16, Kit.FRAME, p + Vector3(0, r * 0.7, 0) + Vector3(0, 0, -r * 0.62 + k * r * 0.6).rotated(Vector3.UP, yaw), 9, Vector3(PI / 2, yaw, 0))
 		"nest":
-			_cyl(r, r * 0.7, 0.8, Color("4e445c"), p + Vector3(0, 0.4, 0), 7, Vector3(0, yaw, 0))
+			_rock(r * 1.05, r * 0.8, 0.9, Color("4e445c"), p + Vector3(0, 0.35, 0), Vector3(0, yaw, 0))
 			_crystal(p + Vector3(0, 0.6, 0), 2.6, yaw)
 
 ## Winziges ohne Kollision, damit der Boden lebt.
@@ -544,32 +683,60 @@ func _detail(p: Vector3) -> void:
 	var roll := _rng.randf()
 	match data.biome:
 		"grove", "home":
-			if roll < 0.75:
-				for k in 3:
-					_solid.cyl(0.07, 0.0, _rng.randf_range(0.3, 0.55), Color("6f9450").lightened(_rng.randf() * 0.2), p + Vector3(k * 0.13 - 0.13, 0.18, (k % 2) * 0.1), 4, Vector3(0.2 * (k - 1), yaw, 0.2 * (k - 1)))
+			if roll < 0.8:
+				# Gras wächst in Gruppen.
+				for k in _rng.randi_range(1, 4):
+					var q := p + Vector3(_rng.randf_range(-0.9, 0.9), 0, _rng.randf_range(-0.9, 0.9)) * (1.0 if k else 0.0)
+					if contains(q, 0.3):
+						_tuft(q, Color("6f9a4a").lightened(_rng.randf() * 0.12), _rng.randf_range(0.8, 1.25))
+				if roll < 0.1:
+					for k in 3:
+						var q := p + Vector3(0.3, 0, 0).rotated(Vector3.UP, yaw + k * 2.1)
+						_solid.cyl(0.015, 0.015, 0.3, Color("5f8f5a"), q + Vector3(0, 0.15, 0), 3)
+						_solid.ball(Vector3(0.09, 0.06, 0.09), _pick([Color("f2e6c0"), Color("e8b923"), Color("d98aa8")]), q + Vector3(0, 0.32, 0))
 			else:
-				_solid.cyl(0.22, 0.1, 0.22, Color("c9c4b2"), p + Vector3(0, 0.08, 0), 5, Vector3(0, yaw, 0))
+				_pebbles(p, Color("b9b5a2"), yaw)
 		"scrap", "pipes", "wreck":
-			if roll < 0.35:
+			if roll < 0.3:
+				# Halb versunkene Bodenplatte mit Nieten.
 				var s := _rng.randf_range(0.7, 1.5)
-				var plate := PackedVector2Array()
-				for c in [Vector2(-1, -0.6), Vector2(1, -0.6), Vector2(1, 0.6), Vector2(-1, 0.6)]:
-					plate.append(Vector2(p.x, p.z) + (c * s).rotated(yaw))
-				_decal(plate, ground.lerp(Kit.STEEL, 0.55), 0.008)
+				var tone := ground.lerp(Kit.STEEL, 0.55)
+				var rot := Vector3(_rng.randf_range(-0.02, 0.02), yaw, _rng.randf_range(-0.02, 0.02))
+				_solid.box(Vector3(s * 2.0, 0.07, s * 1.2), tone, p + Vector3(0, 0.005, 0), rot)
+				for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+					_solid.cyl(0.06, 0.05, 0.04, tone.darkened(0.25), p + Vector3(c.x * (s - 0.16), 0.05, c.y * (s * 0.6 - 0.16)).rotated(Vector3.UP, yaw), 6)
+			elif roll < 0.55:
+				_pebbles(p, ground.darkened(0.25), yaw)
+			elif roll < 0.68:
+				_tuft(p, Color("a79a55"), _rng.randf_range(0.7, 1.1))
 			else:
-				_solid.box(Vector3(_rng.randf_range(0.15, 0.45), 0.14, _rng.randf_range(0.12, 0.3)), _pick([Kit.STEEL, Kit.FRAME, Color("a87a52")]), p + Vector3(0, 0.07, 0), Vector3(0, yaw, 0))
+				var c: Color = _pick([Kit.STEEL, Kit.FRAME, Color("a87a52")])
+				match _rng.randi() % 3:
+					0: _solid.box(Vector3(_rng.randf_range(0.2, 0.5), 0.12, _rng.randf_range(0.12, 0.3)), c, p + Vector3(0, 0.06, 0), Vector3(0.1, yaw, 0.15))
+					1: _solid.cyl(0.05, 0.05, _rng.randf_range(0.5, 0.9), c, p + Vector3(0, 0.07, 0), 7, Vector3(0, yaw, PI / 2))
+					2: _solid.cyl(0.2, 0.2, 0.09, c, p + Vector3(0, 0.05, 0), 7, Vector3(0.1, yaw, 0))
 		"basin":
-			_solid.cyl(0.2, 0.12, 0.16, Color("d7e4e4"), p + Vector3(0, 0.06, 0), 6, Vector3(0, yaw, 0))
+			_pebbles(p, Color("cfdede"), yaw)
 		"crater":
 			if roll < 0.12:
-				_glow.box(Vector3(0.1, 0.02, _rng.randf_range(0.7, 1.8)), glow, p + Vector3(0, 0.015, 0), Vector3(0, yaw, 0))
+				var at := p
+				for k in 3:
+					var d := Vector3(0, 0, 1).rotated(Vector3.UP, yaw + _rng.randf_range(-0.6, 0.6))
+					var long := _rng.randf_range(0.35, 0.8)
+					_glow.box(Vector3(0.1 - k * 0.025, 0.02, long), glow, at + d * long * 0.5 + Vector3(0, 0.015, 0), Vector3(0, Kit.yaw(d), 0))
+					at += d * long
 			else:
-				_solid.cyl(_rng.randf_range(0.15, 0.4), 0.1, 0.25, Color("8f6a58"), p + Vector3(0, 0.1, 0), 5, Vector3(0, yaw, 0))
+				_pebbles(p, Color("8f6a58"), yaw)
 		"nest":
 			if roll < 0.3:
 				_glow.cyl(0.1, 0.0, _rng.randf_range(0.25, 0.6), glow, p + Vector3(0, 0.2, 0), 4, Vector3(0.3, yaw, 0))
 			else:
-				_solid.cyl(0.3, 0.12, 0.25, Color("5d5270"), p + Vector3(0, 0.1, 0), 5, Vector3(0, yaw, 0))
+				_pebbles(p, Color("5d5270"), yaw)
+
+func _pebbles(p: Vector3, color: Color, yaw: float) -> void:
+	for k in _rng.randi_range(1, 3):
+		var r := _rng.randf_range(0.1, 0.3) / (1.0 + k * 0.5)
+		_solid.rock(r, r * 0.7, r * 1.1, color.lightened(_rng.randf_range(0.0, 0.12)), p + Vector3(0.34 * k, r * 0.35, 0).rotated(Vector3.UP, yaw + k), Vector3(0, yaw * (k + 1), 0), _rng.randi() % 5, true)
 
 # ---------------------------------------------------------------- Landmarken
 
@@ -601,13 +768,13 @@ func _build_landmark() -> void:
 			_cyl(0.05, 0.05, 6.0, Kit.INK, p + arm * 8.0 + Vector3(0, 8.6, 0), 4, Vector3.ZERO, false)
 			_cyl(1.3, 1.1, 0.5, Kit.DANGER, p + arm * 8.0 + Vector3(0, 5.4, 0), 8)
 		"grove":
-			_cyl(2.2, 1.5, 1.6, Color("8a9180"), p + Vector3(0, 0.8, 0), 7)
+			_rock(2.3, 1.7, 1.8, Color("8a9180"), p + Vector3(0, 0.7, 0))
 			_cyl(0.7, 0.35, 12.0, Kit.CHROME, p + Vector3(0, 7.0, 0), 6)
 			for k in 3:
 				_cyl(1.9 - k * 0.45, 1.9 - k * 0.45, 0.35, Kit.FRAME, p + Vector3(0, 6.6 + k * 2.4, 0), 8, Vector3.ZERO, false)
 				_glow.cyl(1.96 - k * 0.45, 1.96 - k * 0.45, 0.12, glow, p + Vector3(0, 6.6 + k * 2.4, 0), 8)
 			for k in 4:
-				_cyl(0.9, 0.2, 1.4, Color("5f8f5a"), p + Vector3(1.9, 0.9, 0).rotated(Vector3.UP, k * 1.6), 6)
+				_leaf_ball(Vector3(0.95, 0.75, 0.95), Color("5f8f5a"), p + Vector3(2.1, 0.5, 0).rotated(Vector3.UP, k * 1.6))
 		"basin":
 			var right := Vector3(1, 0, 0).rotated(Vector3.UP, turn)
 			_cyl(2.8, 1.7, 7.0, Kit.CHROME, p + Vector3(0, 3.5, 0), 12)
@@ -616,9 +783,9 @@ func _build_landmark() -> void:
 			_cyl(1.0, 1.0, 2.2, Color("7fa8ad"), p + right * 2.3 + Vector3(0, 1.1, 1.2), 9)
 			_glow.cyl(1.6, 1.6, 0.1, glow, p + Vector3(0, 8.4, 0), 12)
 		"crater":
-			_cyl(3.0, 0.6, 9.0, Color("7a5548"), p + Vector3(0, 4.2, 0), 6, Vector3(0.06, 0.4, 0.05))
-			_cyl(1.7, 0.2, 5.5, Color("8f6a58"), p + Vector3(2.0, 2.5, 0.8), 5, Vector3(-0.16, 1.2, -0.2))
-			_cyl(1.4, 0.2, 4.2, Color("a27a66"), p + Vector3(-1.7, 1.9, 1.2), 5, Vector3(0.2, 0.3, 0.22))
+			_rock(3.0, 1.1, 9.0, Color("7a5548"), p + Vector3(0, 4.2, 0), Vector3(0.06, 0.4, 0.05))
+			_rock(1.8, 0.7, 5.5, Color("8f6a58"), p + Vector3(2.0, 2.5, 0.8), Vector3(-0.16, 1.2, -0.2))
+			_rock(1.5, 0.6, 4.2, Color("a27a66"), p + Vector3(-1.7, 1.9, 1.2), Vector3(0.2, 0.3, 0.22))
 			for k in 5:
 				_light(Vector3(0.22, 1.1, 0.22), p + Vector3(2.0 - k * 0.22, 0.8 + k * 1.3, 0).rotated(Vector3.UP, -0.9 + k * 0.35), glow, Vector3(0, k, 0.25))
 		"pipes":

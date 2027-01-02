@@ -31,15 +31,19 @@ func _ready() -> void:
 	Kit.sector(self, 0.0, 0.5, 360, Color(Kit.INK, 0.22), 8).position.y = 0.03
 	body = Node3D.new()
 	add_child(body)
-	for x in [-0.28, 0.28]:
-		Kit.box(body, Vector3(0.12, 0.45, 0.16), Kit.FRAME, Vector3(x, 0.22, -0.05), 0.025)
-	Kit.box(body, Vector3(0.55, 0.32, 0.7), Kit.STEEL, Vector3(0, 0.55, 0), 0.03)
-	var snout := PrismMesh.new()
-	snout.size = Vector3(0.6, 0.45, 0.22)
-	Kit.mesh(body, snout, Kit.F10, Vector3(0, 0.55, 0.52), 0.03).rotation.x = PI / 2
-	eye = Kit.box(body, Vector3(0.3, 0.07, 0.05), Kit.DANGER, Vector3(0, 0.74, 0.34), 0.0, true)
-	var antenna := Kit.cyl(body, 0.035, 0.55, Kit.CHROME, Vector3(0, 0.95, -0.28), 5, 0.015)
-	antenna.rotation.x = -0.5
+	# Kleiner Aasfresser aus Blech: bauchiger Panzer, Zangenschnauze, vier dünne Beine, Antenne.
+	var l := Monarc.Limb.new()
+	l.plate(Vector2(0.42, 0.56), Vector2(0.62, 0.74), 0.2, Kit.FRAME, Vector3(0, 0.44, 0))
+	l.prism([Vector2(-0.44, 0.5), Vector2(-0.38, 0.72), Vector2(-0.06, 0.84), Vector2(0.28, 0.76), Vector2(0.42, 0.56)], 0.56, Kit.STEEL)
+	l.plate(Vector2(0.36, 0.16), Vector2(0.3, 0.1), 0.07, Kit.F10, Vector3(0, 0.84, -0.1), Vector3(-0.1, 0, 0))
+	for s in [-1.0, 1.0]:
+		l.prism([Vector2(0.3, 0.5), Vector2(0.34, 0.66), Vector2(0.62, 0.62), Vector2(0.86, 0.44), Vector2(0.56, 0.5)], 0.13, Kit.F10, Vector3(s * 0.17, 0, 0), Vector3(0, -s * 0.16, 0))
+		for z in [-0.24, 0.22]:
+			l.box(Vector3(0.08, 0.3, 0.1), Kit.FRAME, Vector3(s * 0.36, 0.42, z), Vector3(0, 0, s * 0.5))
+			l.box(Vector3(0.07, 0.34, 0.08), Kit.CHROME, Vector3(s * 0.42, 0.17, z), Vector3(0, 0, -s * 0.15))
+	l.cyl(0.03, 0.02, 0.5, Kit.CHROME, Vector3(0.1, 1.0, -0.3), Vector3(-0.45, 0, 0), 5)
+	l.commit(body, {"solid": Kit.batch_mat("toon"), "ink": Kit.batch_mat("ink"), "glow": Kit.batch_mat("glow")})
+	eye = Kit.box(body, Vector3(0.34, 0.08, 0.05), Kit.DANGER, Vector3(0, 0.71, 0.36), 0.0, true)
 
 func _physics_process(delta: float) -> void:
 	if state == "dead" or game.over:

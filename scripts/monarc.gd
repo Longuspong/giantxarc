@@ -13,7 +13,7 @@ const GREY := Color("b4bdcb")
 
 ## Ein bewegliches Glied: sammelt Bauteile und wird zu höchstens drei Netzen.
 class Limb:
-	var solid := Kit.Batch.new()
+	var solid := Kit.Batch.new(true)
 	var ink := Kit.Batch.new()
 	var glow := Kit.Batch.new()
 

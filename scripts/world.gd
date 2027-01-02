@@ -408,20 +408,20 @@ func _place_nest(spot: String) -> void:
 	node.position = rooms[spot].nest_pos
 	add_child(node)
 	# Loch im Boden, umringt von Kristallen; offen zur Raummitte.
-	var b := Kit.Batch.new()
+	var b := Kit.Batch.new(true)
 	var ink := Kit.Batch.new()
 	var glow := Kit.Batch.new()
 	var open_dir: Vector3 = Kit.flat(rooms[spot].center - node.position).normalized()
 	for k in 3:
-		glow.cyl(2.3 - k * 0.55, 2.3 - k * 0.55, 0.01, [Color("7b61d1"), Color("463a6b"), Color("1c1830")][k], Vector3(0, 0.024 + k * 0.006, 0), 6)
+		glow.cyl(2.3 - k * 0.55, 2.3 - k * 0.55, 0.01, [Color("7b61d1"), Color("463a6b"), Color("1c1830")][k], Vector3(0, 0.05 + k * 0.006, 0), 9)
 	for i in 11:
 		var d := Vector3(0, 0, 1).rotated(Vector3.UP, TAU * i / 11.0)
 		if d.angle_to(open_dir) < 0.75:
 			continue
 		var h := 1.2 + 1.7 * fposmod(i * 0.37, 1.0)
 		var rot := Vector3(d.z, 0, -d.x) * 0.3
-		b.cyl(0.75, 0.3, h, Color("5d5270"), d * 2.9 + Vector3(0, h * 0.4, 0), 5, rot)
-		ink.cyl(0.82, 0.37, h + 0.13, Kit.INK, d * 2.9 + Vector3(0, h * 0.4, 0), 5, rot)
+		b.rock(0.85, 0.42, h, Color("5d5270"), d * 2.9 + Vector3(0, h * 0.4, 0), rot, i)
+		ink.rock(0.92, 0.49, h + 0.13, Kit.INK, d * 2.9 + Vector3(0, h * 0.4, 0), rot, i)
 		if i % 2 == 0:
 			b.cyl(0.26, 0.0, h * 1.2, Color("b48cff"), d * 2.5 + Vector3(0, h * 0.5, 0), 5, -rot)
 	b.commit(node, Kit.batch_mat("toon"))

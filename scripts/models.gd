@@ -1,5 +1,5 @@
 class_name Models
-## Körper der Giants aus Grundformen. Trägt body, core, legs und die Knoten der Teile ein.
+## Körper der Giants aus beweglichen Gliedern. Trägt body, core, legs und die Knoten der Teile ein.
 
 static func build(b: Boss) -> void:
 	match b.def.model:
@@ -24,61 +24,149 @@ static func _wind(b: Boss) -> float:
 static func _after(b: Boss, time: float) -> float:
 	return clampf((b.timer - b.move.recover + time) / time, 0.0, 1.0) if b.state == "recover" else 0.0
 
+static func _mats() -> Dictionary:
+	return {"solid": Kit.batch_mat("toon"), "ink": Kit.batch_mat("ink"), "glow": Kit.batch_mat("glow")}
+
+## Schwer und gedrungen: gewölbter Panzer, Räumschild mit Widderhörnern, Mörserrohre, Sägeschwanz.
+## Der Alpha ist dunkler und trägt Rot statt Gelb.
 static func _rammbock(b: Boss) -> void:
 	var body := b.body
+	var mats := _mats()
+	var alpha: bool = b.parts.has("spike")
+	var steel := Color("5f6277") if alpha else Kit.STEEL
+	var trim := Color("c9452f") if alpha else Kit.F10
+	var dark := Color("3a4054") if alpha else Kit.FRAME
 	var legs := []
 	for x in [-1.3, 1.3]:
 		for z in [-1.1, 1.2]:
+			var s := signf(x)
 			var hip := _joint(body, Vector3(x, 1.25, z))
-			Kit.box(hip, Vector3(0.6, 1.2, 0.7), Kit.FRAME, Vector3(0, -0.65, 0), 0.05)
-			Kit.box(hip, Vector3(0.66, 0.16, 0.76), Kit.F10, Vector3(0, -0.95, 0), 0.0)
+			var l := Monarc.Limb.new()
+			l.cyl(0.42, 0.42, 0.5, dark, Vector3(s * 0.02, 0, 0), Vector3(0, 0, PI / 2), 9)
+			l.cyl(0.2, 0.2, 0.56, Kit.CHROME, Vector3(s * 0.02, 0, 0), Vector3(0, 0, PI / 2), 8)
+			l.plate(Vector2(0.5, 0.56), Vector2(0.62, 0.74), 0.5, dark, Vector3(0, -0.34, 0))
+			l.plate(Vector2(0.72, 0.84), Vector2(0.56, 0.62), 0.5, steel, Vector3(0, -0.72, 0))
+			l.box(Vector3(0.68, 0.1, 0.78), trim, Vector3(0, -0.84, 0))
+			l.plate(Vector2(0.84, 1.04), Vector2(0.66, 0.76), 0.24, dark, Vector3(0, -1.1, 0.04))
+			for t in [-0.24, 0.24]:
+				l.solid.box(Vector3(0.2, 0.16, 0.3), Kit.CHROME, Vector3(t, -1.15, 0.5))
+			# Hydraulik
+			l.cyl(0.07, 0.07, 0.62, Kit.CHROME, Vector3(s * 0.34, -0.42, -0.2), Vector3(0.25, 0, 0), 7)
+			l.commit(hip, mats)
 			legs.append(hip)
-	Kit.box(body, Vector3(2.5, 1.2, 3.4), Kit.STEEL, Vector3(0, 1.6, 0), 0.06)
-	Kit.box(body, Vector3(2.54, 0.22, 3.44), Kit.F10, Vector3(0, 1.3, 0), 0.0)
+
+	var l := Monarc.Limb.new()
+	# Wanne, darüber der gewölbte Panzer in drei Schalen.
+	l.plate(Vector2(1.7, 2.7), Vector2(2.3, 3.3), 0.5, dark, Vector3(0, 1.1, 0))
+	l.prism([Vector2(-1.72, 1.3), Vector2(-1.78, 1.85), Vector2(-1.45, 2.3), Vector2(-0.6, 2.52), Vector2(0.75, 2.46), Vector2(1.45, 2.16), Vector2(1.74, 1.7), Vector2(1.68, 1.3)], 2.0, steel, Vector3.ZERO)
+	for s in [-1.0, 1.0]:
+		l.plate(Vector2(0.5, 3.2), Vector2(0.12, 2.3), 0.85, steel.darkened(0.08), Vector3(s * 1.12, 1.76, 0), Vector3(0, 0, s * 0.12), Vector2(-s * 0.1, 0))
+		l.box(Vector3(0.1, 0.16, 3.0), trim, Vector3(s * 1.3, 1.36, 0))
+		l.light(Vector3(0.06, 0.08, 0.5), Vector3(s * 1.36, 1.62, -1.15), Kit.ENEMY)
+		# Auspuff
+		l.cyl(0.13, 0.15, 0.7, dark, Vector3(s * 1.02, 2.2, -1.5), Vector3(-0.5, 0, 0), 8)
+		l.solid.cyl(0.1, 0.1, 0.06, Kit.INK, Vector3(s * 1.02, 2.5, -1.67), 8, Vector3(-0.5, 0, 0))
+	# Rückenplatten wie Schuppen, in der Mitte die Kernöffnung.
+	l.plate(Vector2(1.7, 0.75), Vector2(1.35, 0.5), 0.2, steel.lightened(0.1), Vector3(0, 2.42, 1.15), Vector3(0.4, 0, 0))
+	l.plate(Vector2(1.5, 0.6), Vector2(1.2, 0.4), 0.18, trim, Vector3(0, 2.58, -0.62), Vector3(-0.08, 0, 0))
+	l.cyl(0.84, 0.72, 0.18, dark, Vector3(0, 2.52, 0.2), Vector3.ZERO, 9)
+	for k in 6:
+		var at := Vector3(0.76, 2.58, 0).rotated(Vector3.UP, k * PI / 3.0) + Vector3(0, 0, 0.2)
+		l.solid.cyl(0.05, 0.05, 0.1, Kit.CHROME, at, 6)
+	# Kühlgitter am Heck
+	for k in 3:
+		l.solid.box(Vector3(1.3, 0.09, 0.08), dark, Vector3(0, 1.62 + k * 0.2, -1.78 + k * 0.03))
+	l.commit(body, mats)
 	# Mörserrohre auf dem Rücken, fahren beim Aufladen aus.
 	var stacks := []
 	for x in [-0.6, 0.6]:
 		var pipe := _joint(body, Vector3(x, 2.6, -1.0))
-		Kit.cyl(pipe, 0.28, 1.1, Kit.FRAME, Vector3.ZERO, 8, 0.05)
-		Kit.cyl(pipe, 0.34, 0.16, Kit.F10, Vector3(0, 0.5, 0), 8, 0.03)
+		l = Monarc.Limb.new()
+		l.cyl(0.36, 0.33, 0.34, steel, Vector3(0, -0.14, 0), Vector3.ZERO, 9)
+		l.cyl(0.25, 0.25, 0.8, dark, Vector3(0, 0.1, 0), Vector3.ZERO, 8)
+		l.cyl(0.33, 0.35, 0.2, trim, Vector3(0, 0.5, 0), Vector3.ZERO, 9)
+		l.solid.cyl(0.22, 0.22, 0.03, Kit.INK, Vector3(0, 0.605, 0), 8)
+		l.commit(pipe, mats)
 		stacks.append(pipe)
-	b.core = Kit.cyl(body, 0.55, 0.3, Kit.ENEMY, Vector3(0, 2.32, 0.2), 6, 0.05, true)
+	b.core = Kit.cyl(body, 0.55, 0.22, Kit.ENEMY, Vector3(0, 2.6, 0.2), 9, 0.05, true)
+
 	# Kopf mit Hals: holt zum Biss nach hinten aus.
 	var head := _joint(body, Vector3(0, 1.55, 1.5))
-	Kit.box(head, Vector3(1.3, 0.9, 1.0), Kit.FRAME, Vector3(0, 0, 0.5), 0.05)
-	Kit.box(head, Vector3(0.9, 0.16, 0.08), Kit.DANGER, Vector3(0, 0.2, 1.02), 0.0, true)
+	l = Monarc.Limb.new()
+	for k in 3:
+		l.cyl(0.5, 0.5, 0.16, dark if k % 2 == 0 else Color("b56a3c"), Vector3(0, 0, -0.14 + k * 0.17), Vector3(PI / 2, 0, 0), 9)
+	l.prism([Vector2(0.22, -0.42), Vector2(0.18, 0.3), Vector2(0.5, 0.52), Vector2(0.92, 0.42), Vector2(1.12, 0.1), Vector2(1.06, -0.34)], 1.15, dark)
+	l.plate(Vector2(0.9, 0.6), Vector2(0.6, 0.36), 0.16, steel, Vector3(0, 0.54, 0.66), Vector3(0.1, 0, 0))
+	l.light(Vector3(0.3, 0.13, 0.08), Vector3(0.32, 0.24, 1.07), Kit.DANGER, Vector3(-0.5, 0, -0.25))
+	l.light(Vector3(0.3, 0.13, 0.08), Vector3(-0.32, 0.24, 1.07), Kit.DANGER, Vector3(-0.5, 0, 0.25))
+	l.commit(head, mats)
 	var jaw := _joint(head, Vector3(0, -0.35, 0.5))
-	Kit.box(jaw, Vector3(1.1, 0.22, 1.1), Kit.STEEL, Vector3(0, -0.1, 0.45), 0.04)
-	for x in [-0.36, 0.0, 0.36]:
-		Kit.box(jaw, Vector3(0.16, 0.26, 0.16), Kit.CHROME, Vector3(x, 0.1, 0.9), 0.02)
-	b.parts.head.nodes = [
-		Kit.box(head, Vector3(2.3, 1.3, 0.45), Kit.F10, Vector3(0, -0.35, 1.25), 0.05),
-		Kit.box(head, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(0.95, 0.35, 1.3), 0.04),
-		Kit.box(head, Vector3(0.3, 0.3, 0.9), Kit.CHROME, Vector3(-0.95, 0.35, 1.3), 0.04),
-	]
+	l = Monarc.Limb.new()
+	l.prism([Vector2(-0.1, 0.02), Vector2(-0.05, -0.2), Vector2(0.8, -0.24), Vector2(1.05, -0.06), Vector2(1.0, 0.04)], 1.05, steel)
+	for x in [-0.4, -0.14, 0.14, 0.4]:
+		l.cyl(0.09, 0.02, 0.26, Kit.CHROME, Vector3(x, 0.14, 0.92), Vector3.ZERO, 5)
+	l.commit(jaw, mats)
+	# Räumschild: gewölbte Schaufel mit Rippen, Warnstreifen und gedrehten Hörnern.
+	var shield := _joint(head, Vector3.ZERO)
+	l = Monarc.Limb.new()
+	l.prism([Vector2(1.12, -1.02), Vector2(1.5, -0.98), Vector2(1.36, -0.6), Vector2(1.34, -0.2), Vector2(1.46, 0.2), Vector2(1.3, 0.3), Vector2(1.08, 0.12), Vector2(1.04, -0.5)], 2.3, trim)
+	for x in [-0.78, 0.0, 0.78]:
+		l.prism([Vector2(1.3, -0.96), Vector2(1.58, -0.94), Vector2(1.46, -0.55), Vector2(1.45, -0.2), Vector2(1.55, 0.16), Vector2(1.4, 0.24), Vector2(1.2, -0.3)], 0.16, dark, Vector3(x, 0, 0))
+	l.box(Vector3(2.36, 0.12, 0.2), Kit.CHROME, Vector3(0, -1.0, 1.44))
+	for s in [-1.0, 1.0]:
+		l.cyl(0.26, 0.24, 0.3, dark, Vector3(s * 1.0, 0.2, 1.05), Vector3(0, 0, PI / 2), 9)
+		l.prism([Vector2(0.8, 0.28), Vector2(0.92, 0.62), Vector2(1.3, 0.86), Vector2(1.75, 0.84), Vector2(2.1, 0.55), Vector2(2.26, 0.1), Vector2(1.9, 0.42), Vector2(1.55, 0.5), Vector2(1.3, 0.36), Vector2(1.25, 0.1), Vector2(1.0, 0.04)], 0.34, Kit.CHROME, Vector3(s * 1.02, 0, 0), Vector3(0, s * 0.16, 0))
+	l.commit(shield, mats)
+	b.parts.head.nodes = [shield]
 	# Strahlkugel vor dem Maul, wächst beim Aufladen.
 	var orb := SphereMesh.new()
 	orb.radius = 0.5
 	orb.height = 1.0
-	orb.radial_segments = 10
-	orb.rings = 5
+	orb.radial_segments = 18
+	orb.rings = 9
 	var ball := Kit.mesh(head, orb, Kit.PHASE, Vector3(0, 0.35, 1.9), 0.0, true)
 	ball.visible = false
+
+	# Flankenpanzer: zwei Lagen, mit Bolzen.
 	for side in ["left", "right"]:
-		var x := 1.55 if side == "left" else -1.55
-		b.parts[side].nodes = [
-			Kit.box(body, Vector3(0.6, 1.3, 1.8), Kit.STEEL, Vector3(x, 2.0, 0.4), 0.05),
-			Kit.box(body, Vector3(0.64, 0.2, 1.84), Kit.F10, Vector3(x, 2.35, 0.4), 0.0),
-		]
+		var s := 1.0 if side == "left" else -1.0
+		var n := _joint(body, Vector3(s * 1.55, 2.0, 0.4))
+		l = Monarc.Limb.new()
+		var lean := Vector3(0, 0, s * 0.16)
+		l.prism([Vector2(-0.95, -0.5), Vector2(-0.78, 0.56), Vector2(0.66, 0.66), Vector2(0.98, 0.3), Vector2(0.86, -0.62), Vector2(-0.4, -0.72)], 0.36, steel, Vector3.ZERO, lean)
+		l.prism([Vector2(-0.7, -0.1), Vector2(-0.6, 0.38), Vector2(0.56, 0.46), Vector2(0.76, 0.22), Vector2(0.7, -0.02)], 0.2, trim, Vector3(s * 0.16, 0.02, 0), lean)
+		l.prism([Vector2(-0.62, -0.5), Vector2(-0.66, -0.24), Vector2(0.66, -0.18), Vector2(0.6, -0.48)], 0.16, dark, Vector3(s * 0.19, 0, 0), lean)
+		for z in [-0.66, 0.7]:
+			for y in [-0.42, 0.44]:
+				l.solid.cyl(0.07, 0.06, 0.1, Kit.CHROME, Basis.from_euler(lean) * Vector3(s * 0.2, y, z * (0.9 if y > 0.0 else 1.0)), 6, lean + Vector3(0, 0, PI / 2))
+		l.commit(n, mats)
+		b.parts[side].nodes = [n]
+
+	# Schwanz: Kettenglieder, am Ende ein Kreissägeblatt.
 	var tail := _joint(body, Vector3(0, 1.6, -1.7))
-	Kit.box(tail, Vector3(0.45, 0.45, 1.6), Kit.FRAME, Vector3(0, 0, -0.6), 0.05)
-	var saw := Kit.cyl(tail, 0.95, 0.18, Kit.CHROME, Vector3(0, 0, -1.6), 10, 0.05)
-	saw.rotation.z = PI / 2
+	l = Monarc.Limb.new()
+	for k in 4:
+		l.plate(Vector2(0.5 - k * 0.05, 0.3), Vector2(0.42 - k * 0.05, 0.26), 0.42 - k * 0.03, dark if k % 2 == 0 else steel, Vector3(0, 0, -0.08 - k * 0.34))
+	l.cyl(0.24, 0.24, 0.5, trim, Vector3(0, 0, -1.6), Vector3(0, 0, PI / 2), 9)
+	l.commit(tail, mats)
+	var saw := _joint(tail, Vector3(0, 0, -1.6))
+	l = Monarc.Limb.new()
+	var teeth := []
+	for k in 14:
+		var a := TAU * k / 14.0
+		teeth.append(Vector2(sin(a), cos(a)) * 0.78)
+		teeth.append(Vector2(sin(a + 0.34), cos(a + 0.34)) * 1.02)
+	l.prism(teeth, 0.12, Kit.CHROME)
+	l.cyl(0.46, 0.46, 0.2, steel, Vector3.ZERO, Vector3(0, 0, PI / 2), 9)
+	l.commit(saw, mats)
 	b.parts.tail.nodes = [saw]
-	if b.parts.has("spike"):
-		var horn := Kit.cyl(body, 0.22, 1.6, Kit.DANGER, Vector3(0, 3.0, 0.9), 5, 0.05)
-		horn.rotation.x = 0.6
-		b.parts.spike.nodes = [horn]
+	if alpha:
+		var n := _joint(body, Vector3(0, 2.5, 0.95))
+		l = Monarc.Limb.new()
+		l.cyl(0.3, 0.0, 1.9, Kit.DANGER, Vector3(0, 0.7, 0.4), Vector3(0.6, 0, 0), 6)
+		l.cyl(0.36, 0.32, 0.3, dark, Vector3(0, 0.05, 0), Vector3(0.6, 0, 0), 8)
+		l.commit(n, mats)
+		b.parts.spike.nodes = [n]
 	b.rig = {"head": head, "jaw": jaw, "tail": tail, "saw": saw, "legs": legs, "stacks": stacks, "orb": ball, "run": 0.0,
 		"glow": {"orb": [ball]}, "hull": [[body], [head]], "limbs": [[tail]], "skip": [ball]}
 
@@ -230,7 +318,7 @@ static func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 
 ## Lang und niedrig: Kopf, drei Rumpfglieder, vier schmale Beine, zwei Sicheln, langer Kabelschweif.
 static func _marder(b: Boss) -> void:
-	var mats := {"solid": Kit.batch_mat("toon"), "ink": Kit.batch_mat("ink"), "glow": Kit.batch_mat("glow")}
+	var mats := _mats()
 	var spine := []
 	# Rumpfglieder: Brust, Mitte, Hüfte.
 	for k in 3:
